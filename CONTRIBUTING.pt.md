@@ -1,0 +1,67 @@
+# Como contribuir
+
+*[English](CONTRIBUTING.md)*
+
+Estas regras mantêm o código padronizado. Valem para qualquer mudança, de qualquer pessoa e com qualquer
+ferramenta.
+
+## Antes de enviar uma mudança
+
+```
+go vet -copylocks=false ./...
+go test ./...
+CGO_ENABLED=1 go test -race ./...    # precisa de um compilador C
+gofmt -l .                           # não deve listar nada
+```
+
+Tudo precisa passar. Uma corrida de dados é um defeito a corrigir, nunca a esconder.
+
+## Código
+
+- Go, versão estável atual. Builds de produção usam `CGO_ENABLED=0`: sem cgo. Bibliotecas nativas são
+  carregadas em tempo de execução.
+- Somente plataformas de 64 bits.
+- Erros são retornados com contexto; sem panic em caminhos de produção; recupere nas fronteiras de
+  goroutine.
+- Toda goroutine tem dono e termina por um `context.Context`. Sem vazamentos: o programa roda por semanas.
+- Caminhos quentes não alocam memória; meça antes de otimizar e mantenha o benchmark.
+- Pacotes planos com uma responsabilidade, sem ciclos de importação, comentário em todo símbolo exportado.
+
+## Esta biblioteca
+
+- As interfaces públicas ficam em `driver`: um `Device` entrega `Block`s a um `Sink` que **nunca bloqueia**.
+- Drivers retornam `driver.ErrBusy`, `ErrNotFound`, `ErrLost` ou um erro `ErrUnavailable`; biblioteca
+  ausente nunca causa panic.
+- Todo kernel SIMD tem uma versão genérica em Go e um teste que prova que as duas dão o mesmo resultado.
+- Leia `docs/pt/drivers.md` antes de chamar uma função nativa: lá estão as regras de chamada.
+
+## Testes
+
+- Toda funcionalidade vem com testes; toda correção vem com um teste de regressão.
+- Testes são determinísticos (sem `time.Sleep` como sincronização, sem portas fixas) e limpam o que criam.
+  Testes com hardware ficam atrás da tag de build `hw`.
+
+## Licenças
+
+- O projeto é Apache-2.0. **Nunca copie, porte ou derive código de software GPL, LGPL, AGPL ou outro
+  copyleft** (isso inclui dump1090, readsb e RTLSDR-Airband). Implemente a partir de especificações
+  públicas e cite-as.
+- Leia o arquivo de licença de uma dependência nova antes de adicioná-la (MIT, BSD, Apache-2.0 e ISC são
+  aceitas) e registre-a em `THIRD_PARTY_NOTICES.md`.
+- Arquivos portados mantêm o comentário de procedência.
+
+## Arquivos
+
+- UTF-8 sem BOM e fim de linha LF (`.ps1`, `.bat` e `.cmd` usam CRLF e somente ASCII).
+- Não envie binários, gravações, capturas IQ, segredos, dados reais de estações ou informações pessoais.
+- O repositório é autossuficiente: sem referências a projetos privados, documentos internos ou máquinas
+  pessoais (`internal/repoguard` verifica).
+
+## Documentação
+
+Mudança de comportamento, opção ou API atualiza a documentação na mesma mudança. O inglês é a referência
+(`docs/en/`); mantenha a versão em português (`docs/pt/`) em dia.
+
+## Commits
+
+Pequenos e focados, um assunto cada, com uma mensagem que diga o que mudou e por quê.

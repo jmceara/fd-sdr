@@ -1,0 +1,126 @@
+package dsp
+
+import (
+	"math"
+	"testing"
+)
+
+// impaired returns n samples of a tone of amplitude amp at f (cycles/sample)
+// through a front end with Q/I gain ratio gain, phase error phi (radians) and
+// DC offset (dcI, dcQ), starting at sample k0.
+func impaired(n, k0 int, f, amp, gain, phi, dcI, dcQ float64) []complex64 {
+	x := make([]complex64, n)
+	for k := range x {
+		th := 2 * math.Pi * f * float64(k0+k)
+		x[k] = complex(float32(amp*math.Cos(th)+dcI), float32(gain*amp*math.Sin(th+phi)+dcQ))
+	}
+	return x
+}
+
+func TestIQCorrector_RemovesDCAndImage(t *testing.T) {
+	const fs, block, f, amp = 2.048e6, 16384, 0.0731, 0.5
+	const gain, phi, dcI, dcQ = 1.05, 3 * math.Pi / 180, 0.02, -0.015
+	c, err := NewIQCorrector(fs, 0.05, 0.2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Before: the impairments are visible.
+	raw := impaired(block*4, 0, f, amp, gain, phi, dcI, dcQ)
+	if s, im := db(toneAmp(raw, 0)/amp), db(toneAmp(raw, -f)/amp); s > -20 || im > -20 {
+		t.Fatalf("test signal too clean: spur %.1f image %.1f dBc", s, im)
+	}
+	var tail []complex64
+	total := int(2 * fs)
+	for k0 := 0; k0 < total; k0 += block {
+		x := impaired(block, k0, f, amp, gain, phi, dcI, dcQ)
+		c.Process(x, x)
+		if k0+block >= total-block*4 {
+			tail = append(tail, x...)
+		}
+	}
+	spur, image := db(toneAmp(tail, 0)/amp), db(toneAmp(tail, -f)/amp)
+	if spur > -60 || image > -60 {
+		t.Fatalf("after convergence: centre spur %.1f dBc, image %.1f dBc (want < −60)", spur, image)
+	}
+	if a := toneAmp(tail, f); math.Abs(a-amp) > 0.01 {
+		t.Fatalf("tone amplitude %g", a)
+	}
+	if i, q := c.DC(); math.Abs(i-dcI) > 1e-4 || math.Abs(q-dcQ) > 1e-4 {
+		t.Fatalf("DC estimate %g %g", i, q)
+	}
+	if g, p := c.Imbalance(); math.Abs(g-gain) > 1e-3 || math.Abs(p-3) > 0.05 {
+		t.Fatalf("imbalance estimate gain %g phase %g°", g, p)
+	}
+	t.Logf("centre spur %.1f dBc, image %.1f dBc", spur, image)
+}
+
+func TestIQCorrector_DisabledMeasuresOnly(t *testing.T) {
+	c, _ := NewIQCorrector(2.048e6, 0.01, 0.05)
+	c.SetEnabled(false)
+	x := impaired(65536, 0, 0.1, 0.5, 1.05, 0.05, 0.02, -0.01)
+	y := make([]complex64, len(x))
+	for range 10 {
+		c.Process(y, x)
+	}
+	if maxAbsDiff(x, y) != 0 {
+		t.Fatal("disabled corrector changed the samples")
+	}
+	if i, _ := c.DC(); math.Abs(i-0.02) > 1e-3 {
+		t.Fatalf("disabled corrector does not measure: DC %g", i)
+	}
+	c.SetEnabled(true)
+	c.Process(y, x)
+	if db(toneAmp(y, 0)/0.5) > -50 {
+		t.Fatal("re-enabled corrector does not correct")
+	}
+}
+
+func TestIQCorrector_SilenceAndRetune(t *testing.T) {
+	c, _ := NewIQCorrector(2.048e6, 0.01, 0.05)
+	z := make([]complex64, 4096)
+	c.Process(z, z)
+	for _, v := range z {
+		if v != 0 {
+			t.Fatal("silence not passed through")
+		}
+	}
+	x := impaired(16384, 0, 0.1, 0.5, 1, 0, 0.1, 0.1)
+	c.Process(x, x)
+	c.RetuneDC()
+	x = impaired(16384, 0, 0.1, 0.5, 1, 0, -0.05, 0.03)
+	c.Process(x, x)
+	if i, q := c.DC(); math.Abs(i+0.05) > 1e-3 || math.Abs(q-0.03) > 1e-3 {
+		t.Fatalf("DC not re-seeded after retune: %g %g", i, q)
+	}
+	c.Reset()
+	if i, q := c.DC(); i != 0 || q != 0 {
+		t.Fatal("reset")
+	}
+	if _, err := NewIQCorrector(2.048e6, 0, 0.1); err == nil {
+		t.Fatal("zero time constant accepted")
+	}
+	if _, err := NewIQCorrector(0, 0.1, 0.1); err == nil {
+		t.Fatal("zero rate accepted")
+	}
+}
+
+func TestIQCorrector_ZeroAllocs(t *testing.T) {
+	c, _ := NewIQCorrector(2.048e6, 0.05, 0.5)
+	x := noise(16384, 7)
+	if a := testing.AllocsPerRun(10, func() { c.Process(x, x) }); a != 0 {
+		t.Fatalf("allocs=%v", a)
+	}
+}
+
+// BenchmarkIQCorrector: one 16 384-sample block (8 ms at 2.048 MS/s).
+func BenchmarkIQCorrector(b *testing.B) {
+	c, _ := NewIQCorrector(2.048e6, 0.05, 0.5)
+	x := noise(16384, 8)
+	c.Process(x, x)
+	b.SetBytes(int64(len(x)) * 8)
+	b.ResetTimer()
+	for b.Loop() {
+		c.Process(x, x)
+	}
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(len(x)), "ns/sample")
+}

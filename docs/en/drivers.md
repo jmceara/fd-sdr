@@ -1,0 +1,47 @@
+# Drivers and native libraries
+
+[← README](../../README.md) · *[Português](../pt/drivers.md)*
+
+Vendor libraries are loaded **at run time** with purego (Linux, macOS) or the Windows loader. Nothing is linked and production builds use `CGO_ENABLED=0`. A missing library or symbol returns an `ErrUnavailable` error that lists every path tried.
+
+## Where the library is searched
+
+Order: the override you configure (file or folder), the application folders below, then the system search.
+
+| System | Application folders |
+|---|---|
+| Windows x64 | `%LOCALAPPDATA%\FD\native`, `<exe>\native` |
+| Linux amd64/arm64 | `<exe>/native`, `/usr/local/lib`, `/usr/local/lib64` |
+| macOS | `<exe>/native`, `/opt/homebrew/lib`, `/usr/local/lib`, `/opt/local/lib` |
+
+## File names
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| RTL-SDR | `librtlsdr.so.0` | `rtlsdr.dll` | `librtlsdr.0.dylib` |
+| Airspy | `libairspy.so.0` | `airspy.dll` | `libairspy.0.dylib` |
+| SoapySDR | `libSoapySDR.so.0.8` | `SoapySDR.dll` | `libSoapySDR.0.8.dylib` |
+
+## Installing the libraries
+
+- **Linux, RTL-SDR:** the RTL-SDR Blog V4 needs the RTL-SDR Blog library or osmocom 2.0.2 or newer. Build the release from its repository with CMake and run `ldconfig`. Add udev rules and blacklist the `dvb_usb_rtl28xxu` kernel driver.
+- **Linux, Airspy and SoapySDR:** distribution packages `libairspy0`, `libsoapysdr0.8` and the SoapySDR modules.
+- **Windows:** the official release zips (x64 DLLs) into `%LOCALAPPDATA%\FD\native`. The device must use the WinUSB driver (Zadig).
+- **macOS:** Homebrew `librtlsdr`, `airspy`, `soapysdr`.
+
+[fd-airband](https://git.jonis.com.br/jmaurin/fd-airband) ships scripts that check and install these for you.
+
+## Behaviour worth knowing
+
+- **RTL-SDR** reads with `read_async` by default: `read_sync` keeps a single transfer in flight and lost samples in tests. The bias-tee is off unless requested; some units force it on through their EEPROM (`BiasTeeLocked`). Identical dongles need different serials (`rtl_eeprom -s`).
+- **Airspy** corrects frequency in software (libairspy has no PPM call). The RF bias **stays on after the program exits**; opening always writes the configured state.
+- **SoapySDR** requires API 0.8. The bias-tee switch is offered only when the module answers the setting.
+- **rtl_tcp** reconnects to the same address with back-off (1 s to 30 s) and re-applies the settings. 2.048 MS/s needs about 32 Mbit/s.
+- **IQ files:** raw interleaved I,Q (`.cu8`, `.cs16`, `.cf32`) plus a `.json` sidecar with `center_hz`, `rate`, `format` and `captured_at`.
+
+## Calling rules for contributors
+
+- Use `native.Call` on control paths and `native.CallArgs` with a preallocated slice in hot loops.
+- Pass out-parameters through `native.Out`; the address of a local converted to `uintptr` does not escape.
+- `purego` callbacks are never freed: create one per driver and dispatch by the C context pointer.
+- A Linux binary that imports purego is dynamically linked even with `CGO_ENABLED=0`.

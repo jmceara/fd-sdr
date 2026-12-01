@@ -1,0 +1,9 @@
+FD SDR
+Copyright 2026 Jonis Maurin Ceará
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+Parts of the DSP, device management, spectrum display and installer logic were ported from
+SatWebReceiver by their author, who relicensed them under Apache-2.0; ported files say so.
+
+Third-party components are listed in THIRD_PARTY_NOTICES.md.
