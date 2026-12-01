@@ -25,6 +25,7 @@ import (
 	"git.jonis.com.br/jmaurin/fd-sdr/driver/airspy"
 	"git.jonis.com.br/jmaurin/fd-sdr/driver/rtlsdr"
 	"git.jonis.com.br/jmaurin/fd-sdr/driver/soapy"
+	"git.jonis.com.br/jmaurin/fd-sdr/version"
 )
 
 type options struct {
@@ -138,7 +139,12 @@ func main() {
 	flag.BoolVar(&o.biasTee, "biastee", false, "power the antenna port (bias-tee / rf bias) while reading; default off")
 	biasCycle := flag.Bool("biascycle", false, "switch the antenna feed on then off, print the result and read-back, exit (leaves it off)")
 	levels := flag.String("levels", "", "MHz list inside the captured band, e.g. 119.55,119.75: print averaged/peak level vs the floor (costs CPU)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("sdrprobe", version.String())
+		return
+	}
 
 	f, err := parseFormat(*formatName)
 	if err != nil {

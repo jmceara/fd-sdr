@@ -8,10 +8,13 @@ These rules keep the code consistent. They apply to every change, by anyone and 
 
 ```
 go vet -copylocks=false ./...
-go test ./...
-CGO_ENABLED=1 go test -race ./...    # needs a C compiler
+go run ./internal/dev test
+go run ./internal/dev race           # needs a C compiler
 gofmt -l .                           # must print nothing
 ```
+
+The runner advances the build number: commit `version/build.num` with your change (see
+[docs/en/building.md](docs/en/building.md#version-and-build-number)).
 
 All of them must pass. A data race is a bug to fix, never to silence.
 

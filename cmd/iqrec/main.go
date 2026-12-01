@@ -29,6 +29,7 @@ import (
 	"git.jonis.com.br/jmaurin/fd-sdr/driver/rtlsdr"
 	"git.jonis.com.br/jmaurin/fd-sdr/driver/rtltcp"
 	"git.jonis.com.br/jmaurin/fd-sdr/driver/soapy"
+	"git.jonis.com.br/jmaurin/fd-sdr/version"
 )
 
 type options struct {
@@ -62,7 +63,12 @@ func main() {
 	flag.Float64Var(&o.seconds, "seconds", 10, "recording length")
 	flag.StringVar(&o.out, "out", "", "output file; the extension sets the format (.cu8, .cs16, .cf32); default capture.<native format>")
 	flag.BoolVar(&o.biasTee, "biastee", false, "power the antenna port while recording (default off)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("iqrec", version.String())
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

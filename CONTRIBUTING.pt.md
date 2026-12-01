@@ -9,10 +9,13 @@ ferramenta.
 
 ```
 go vet -copylocks=false ./...
-go test ./...
-CGO_ENABLED=1 go test -race ./...    # precisa de um compilador C
+go run ./internal/dev test
+go run ./internal/dev race           # precisa de um compilador C
 gofmt -l .                           # não deve listar nada
 ```
+
+O executor avança o número de build: faça commit de `version/build.num` junto com a alteração (veja
+[docs/pt/compilacao.md](docs/pt/compilacao.md#versão-e-número-de-build)).
 
 Tudo precisa passar. Uma corrida de dados é um defeito a corrigir, nunca a esconder.
 

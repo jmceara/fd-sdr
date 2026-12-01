@@ -5,7 +5,6 @@ bin/
 *.dylib
 *.test
 *.out
-build.num
 *.db
 *.db-*
 airband.json
