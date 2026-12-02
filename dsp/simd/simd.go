@@ -17,6 +17,9 @@
 // units in the last place, bounded by the tests. CU8 and CS16 are
 // bit-identical to the generic code; Power and Magnitude run the same float32
 // operations (no FMA).
+//
+// split.go holds a second set of FFT passes (radix-4 and radix-8) that keep
+// the vector in a layout of their own between the first and the last pass.
 package simd
 
 // Radix4Pass runs one radix-4 Stockham pass of stride s ≥ 1 (forward DFT

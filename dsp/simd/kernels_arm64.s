@@ -201,6 +201,413 @@ loop:
 done:
 	RET
 
+// ------------------------------------------------------------- Split layout
+//
+// The passes below keep the vector in the split layout between them (simd.go):
+// every four complex values are stored as four real parts then four imaginary
+// parts, so a pass loads and stores whole registers (LD1/ST1) where the
+// interleaved layout needs LD2/ST2. On a Cortex-A72 a vector float operation
+// takes a cycle, a 128-bit load one and a 128-bit store two; LD2 and ST2 each
+// add about one more, which is a fifth of a radix-4 pass. The first pass
+// reads interleaved input and the last pass writes interleaved output.
+
+// R4BFLY: a, b, c, d in (V0,V1) (V2,V3) (V4,V5) (V6,V7) as (re, im); leaves
+// t0 = apc+bpd in (V18,V19), u2 = apc−bpd in (V20,V21), u1 = amc − j·bmd in
+// (V22,V23), u3 = amc + j·bmd in (V24,V25).
+#define R4BFLY \
+	FADD4S(8, 0, 4); \
+	FADD4S(9, 1, 5); \
+	FSUB4S(10, 0, 4); \
+	FSUB4S(11, 1, 5); \
+	FADD4S(12, 2, 6); \
+	FADD4S(13, 3, 7); \
+	FSUB4S(14, 2, 6); \
+	FSUB4S(15, 3, 7); \
+	FADD4S(18, 8, 12); \
+	FADD4S(19, 9, 13); \
+	FSUB4S(20, 8, 12); \
+	FSUB4S(21, 9, 13); \
+	FADD4S(22, 10, 15); \
+	FSUB4S(23, 11, 14); \
+	FSUB4S(24, 10, 15); \
+	FADD4S(25, 11, 14)
+
+// func radix4FirstSplitNEON(y, a, b, c, d, tw *complex64, n int)
+// First pass (s = 1): interleaved input, four butterflies per step with their
+// own twiddles (tw in the split layout: w1, w2, w3 of four butterflies are
+// six registers in a row). The outputs y[4p..4p+3] of one butterfly are one
+// split block: two 4×4 transposes (ZIP1/ZIP2 twice) put the four real parts
+// and the four imaginary parts of each butterfly in a register each.
+TEXT ·radix4FirstSplitNEON(SB), NOSPLIT, $0-56
+	MOVD y+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD c+24(FP), R3
+	MOVD d+32(FP), R4
+	MOVD tw+40(FP), R5
+	MOVD n+48(FP), R8
+	CBZ  R8, fsdone
+
+fsloop:
+	VLD2.P 32(R1), [V0.S4, V1.S4]
+	VLD2.P 32(R2), [V2.S4, V3.S4]
+	VLD2.P 32(R3), [V4.S4, V5.S4]
+	VLD2.P 32(R4), [V6.S4, V7.S4]
+	VLD1.P 64(R5), [V26.S4, V27.S4, V28.S4, V29.S4] // w1 (re, im), w2
+	VLD1.P 32(R5), [V30.S4, V31.S4]                 // w3
+	R4BFLY
+	FMUL4S(0, 22, 26)  // t1 = w1·u1
+	FMUL4S(1, 22, 27)
+	FMUL4S(2, 20, 28)  // t2 = w2·u2
+	FMUL4S(3, 20, 29)
+	FMUL4S(4, 24, 30)  // t3 = w3·u3
+	FMUL4S(5, 24, 31)
+	FMLS4S(0, 23, 27)
+	FMLA4S(1, 23, 26)
+	FMLS4S(2, 21, 29)
+	FMLA4S(3, 21, 28)
+	FMLS4S(4, 25, 31)
+	FMLA4S(5, 25, 30)
+	VZIP1  V2.S4, V18.S4, V24.S4  // re: t0[p0] t2[p0] t0[p1] t2[p1]
+	VZIP2  V2.S4, V18.S4, V25.S4
+	VZIP1  V4.S4, V0.S4, V26.S4   // re: t1[p0] t3[p0] t1[p1] t3[p1]
+	VZIP2  V4.S4, V0.S4, V27.S4
+	VZIP1  V3.S4, V19.S4, V28.S4  // im
+	VZIP2  V3.S4, V19.S4, V29.S4
+	VZIP1  V5.S4, V1.S4, V30.S4
+	VZIP2  V5.S4, V1.S4, V31.S4
+	VZIP1  V26.S4, V24.S4, V8.S4  // re of y[4p0..4p0+3]
+	VZIP1  V30.S4, V28.S4, V9.S4  // im of y[4p0..4p0+3]
+	VZIP2  V26.S4, V24.S4, V10.S4 // p1
+	VZIP2  V30.S4, V28.S4, V11.S4
+	VZIP1  V27.S4, V25.S4, V12.S4 // p2
+	VZIP1  V31.S4, V29.S4, V13.S4
+	VZIP2  V27.S4, V25.S4, V14.S4 // p3
+	VZIP2  V31.S4, V29.S4, V15.S4
+	VST1.P [V8.S4, V9.S4, V10.S4, V11.S4], 64(R0)
+	VST1.P [V12.S4, V13.S4, V14.S4, V15.S4], 64(R0)
+	SUBS   $4, R8, R8
+	BNE    fsloop
+
+fsdone:
+	RET
+
+// func radix4PassSplitNEON(y, a, b, c, d *complex64, s, m int, tw *complex64)
+// radix4PassNEON on the split layout: m groups of s butterflies (s a multiple
+// of 4, m ≥ 1), twiddles tw[3p..3p+2] by element.
+TEXT ·radix4PassSplitNEON(SB), NOSPLIT, $0-64
+	MOVD y+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD c+24(FP), R3
+	MOVD d+32(FP), R4
+	MOVD s+40(FP), R5
+	MOVD m+48(FP), R6
+	MOVD tw+56(FP), R7
+	LSL  $3, R5, R5     // bytes of one row of s samples
+	ADD  R5, R0, R8     // o1
+	ADD  R5, R8, R9     // o2
+	ADD  R5, R9, R10    // o3
+	ADD  R5, R5, R11
+	ADD  R5, R11, R11   // 3 rows: from the end of a row to the next group
+
+psgroup:
+	VLD1  (R7), [V16.S4] // w1r w1i w2r w2i
+	FMOVD 16(R7), F17    // w3r w3i
+	ADD   $24, R7
+	MOVD  R5, R12
+
+psinner:
+	VLD1.P 32(R1), [V0.S4, V1.S4]
+	VLD1.P 32(R2), [V2.S4, V3.S4]
+	VLD1.P 32(R3), [V4.S4, V5.S4]
+	VLD1.P 32(R4), [V6.S4, V7.S4]
+	R4BFLY
+	FMULE(26, 22, 16, 0) // t1 = w1·u1
+	FMULE(27, 22, 16, 1)
+	FMULE(28, 20, 16, 2) // t2 = w2·u2
+	FMULE(29, 20, 16, 3)
+	FMULE(30, 24, 17, 0) // t3 = w3·u3
+	FMULE(31, 24, 17, 1)
+	VST1.P [V18.S4, V19.S4], 32(R0)
+	FMLSE(26, 23, 16, 1)
+	FMLAE(27, 23, 16, 0)
+	FMLSE(28, 21, 16, 3)
+	FMLAE(29, 21, 16, 2)
+	FMLSE(30, 25, 17, 1)
+	FMLAE(31, 25, 17, 0)
+	VST1.P [V26.S4, V27.S4], 32(R8)
+	VST1.P [V28.S4, V29.S4], 32(R9)
+	VST1.P [V30.S4, V31.S4], 32(R10)
+	SUBS   $32, R12, R12
+	BNE    psinner
+
+	ADD  R11, R0
+	ADD  R11, R8
+	ADD  R11, R9
+	ADD  R11, R10
+	SUBS $1, R6, R6
+	BNE  psgroup
+	RET
+
+// func radix4LastSplitNEON(y, a, b, c, d *complex64, s int)
+// The last pass of a transform: one group of s butterflies (s a multiple of
+// 4) whose twiddles are all 1, so nothing is multiplied; split input,
+// interleaved output y[k·s+q].
+TEXT ·radix4LastSplitNEON(SB), NOSPLIT, $0-48
+	MOVD y+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD c+24(FP), R3
+	MOVD d+32(FP), R4
+	MOVD s+40(FP), R5
+	LSL  $3, R5, R5
+	ADD  R5, R0, R8
+	ADD  R5, R8, R9
+	ADD  R5, R9, R10
+
+lsloop:
+	VLD1.P 32(R1), [V0.S4, V1.S4]
+	VLD1.P 32(R2), [V2.S4, V3.S4]
+	VLD1.P 32(R3), [V4.S4, V5.S4]
+	VLD1.P 32(R4), [V6.S4, V7.S4]
+	R4BFLY
+	VST2.P [V18.S4, V19.S4], 32(R0)
+	VST2.P [V22.S4, V23.S4], 32(R8)
+	VST2.P [V20.S4, V21.S4], 32(R9)
+	VST2.P [V24.S4, V25.S4], 32(R10)
+	SUBS   $32, R5, R5
+	BNE    lsloop
+	RET
+
+// ------------------------------------------------------------------ Radix-8
+//
+// One radix-8 pass does the work of a radix-4 and a radix-2 pass with a single
+// load and store of the vector, and stores are the expensive part of a pass
+// (see above). The 8-point DFT is the textbook split (Cooley-Tukey 1965):
+// sums and differences of x[j], x[j+4], a 4-point DFT of the sums (even bins)
+// and one of the differences rotated by e^(−2πi·j/8) (odd bins):
+//
+//   a_j = x_j + x_{j+4}, b_j = x_j − x_{j+4}                    (j = 0..3)
+//   c0 = a0+a2, c1 = a0−a2, c2 = a1+a3, c3 = a1−a3
+//   X0 = c0+c2, X4 = c0−c2, X2 = c1 − j·c3, X6 = c1 + j·c3
+//   d0 = b0 − j·b2, d1 = b0 + j·b2, e = b1−b3, f = b1+b3
+//   X1 = d0 + r·(e − j·f), X5 = d0 − r·(e − j·f)                (r = 1/√2)
+//   X3 = d1 − r·(e + j·f), X7 = d1 + r·(e + j·f)
+//
+// R8BFLY: x_k in (V(2k), V(2k+1)) as (re, im), r in V27; leaves
+// X0 = (V12,V13), X1 = (V0,V1), X2 = (V10,V11), X3 = (V20,V21),
+// X4 = (V14,V15), X5 = (V4,V5), X6 = (V18,V19), X7 = (V22,V23).
+// In order: a0 b0 a1 b1 a2 b2 a3 b3, c0 c1 c2 c3, X0 X4 X2 X6, d0 d1, e f,
+// e−j·f, e+j·f, the two products by r, X1 X5 X3 X7.
+#define R8BFLY \
+	FADD4S(16, 0, 8); \
+	FADD4S(17, 1, 9); \
+	FSUB4S(0, 0, 8); \
+	FSUB4S(1, 1, 9); \
+	FADD4S(8, 2, 10); \
+	FADD4S(9, 3, 11); \
+	FSUB4S(2, 2, 10); \
+	FSUB4S(3, 3, 11); \
+	FADD4S(10, 4, 12); \
+	FADD4S(11, 5, 13); \
+	FSUB4S(4, 4, 12); \
+	FSUB4S(5, 5, 13); \
+	FADD4S(12, 6, 14); \
+	FADD4S(13, 7, 15); \
+	FSUB4S(6, 6, 14); \
+	FSUB4S(7, 7, 15); \
+	FADD4S(14, 16, 10); \
+	FADD4S(15, 17, 11); \
+	FSUB4S(16, 16, 10); \
+	FSUB4S(17, 17, 11); \
+	FADD4S(10, 8, 12); \
+	FADD4S(11, 9, 13); \
+	FSUB4S(8, 8, 12); \
+	FSUB4S(9, 9, 13); \
+	FADD4S(12, 14, 10); \
+	FADD4S(13, 15, 11); \
+	FSUB4S(14, 14, 10); \
+	FSUB4S(15, 15, 11); \
+	FADD4S(10, 16, 9); \
+	FSUB4S(11, 17, 8); \
+	FSUB4S(18, 16, 9); \
+	FADD4S(19, 17, 8); \
+	FADD4S(8, 0, 5); \
+	FSUB4S(9, 1, 4); \
+	FSUB4S(16, 0, 5); \
+	FADD4S(17, 1, 4); \
+	FSUB4S(0, 2, 6); \
+	FSUB4S(1, 3, 7); \
+	FADD4S(4, 2, 6); \
+	FADD4S(5, 3, 7); \
+	FADD4S(2, 0, 5); \
+	FSUB4S(3, 1, 4); \
+	FSUB4S(6, 0, 5); \
+	FADD4S(7, 1, 4); \
+	FMUL4S(2, 2, 27); \
+	FMUL4S(3, 3, 27); \
+	FMUL4S(6, 6, 27); \
+	FMUL4S(7, 7, 27); \
+	FADD4S(0, 8, 2); \
+	FADD4S(1, 9, 3); \
+	FSUB4S(4, 8, 2); \
+	FSUB4S(5, 9, 3); \
+	FSUB4S(20, 16, 6); \
+	FSUB4S(21, 17, 7); \
+	FADD4S(22, 16, 6); \
+	FADD4S(23, 17, 7)
+
+// R8SETUP: R0 = y, R8 = x, R21 = distance between two parts of x in bytes,
+// R17 = s, R20 = inv on entry. Leaves the row size in bytes in R17, the input
+// pointers x_0..x_7 in R8..R15 (x_k and x_{8−k} exchanged for the inverse),
+// the output rows in R0..R7 and r in V27.
+#define R8SETUP \
+	LSL  $3, R17, R17; \
+	ADD  R21, R8, R9; \
+	ADD  R21, R9, R10; \
+	ADD  R21, R10, R11; \
+	ADD  R21, R11, R12; \
+	ADD  R21, R12, R13; \
+	ADD  R21, R13, R14; \
+	ADD  R21, R14, R15; \
+	CBZ  R20, 10(PC); \
+	MOVD R9, R22; \
+	MOVD R15, R9; \
+	MOVD R22, R15; \
+	MOVD R10, R22; \
+	MOVD R14, R10; \
+	MOVD R22, R14; \
+	MOVD R11, R22; \
+	MOVD R13, R11; \
+	MOVD R22, R13; \
+	ADD  R17, R0, R1; \
+	ADD  R17, R1, R2; \
+	ADD  R17, R2, R3; \
+	ADD  R17, R3, R4; \
+	ADD  R17, R4, R5; \
+	ADD  R17, R5, R6; \
+	ADD  R17, R6, R7; \
+	MOVD $0x3F3504F3, R22; \
+	VMOV R22, V27.S4
+
+#define R8LOAD \
+	VLD1.P 32(R8), [V0.S4, V1.S4]; \
+	VLD1.P 32(R9), [V2.S4, V3.S4]; \
+	VLD1.P 32(R10), [V4.S4, V5.S4]; \
+	VLD1.P 32(R11), [V6.S4, V7.S4]; \
+	VLD1.P 32(R12), [V8.S4, V9.S4]; \
+	VLD1.P 32(R13), [V10.S4, V11.S4]; \
+	VLD1.P 32(R14), [V12.S4, V13.S4]; \
+	VLD1.P 32(R15), [V14.S4, V15.S4]
+
+// func radix8PassSplitNEON(y, x *complex64, step, s, m int, tw *complex64, inv int)
+// m groups of s butterflies (s a multiple of 4, m ≥ 1) on the eight parts of
+// x, step values apart, split layout in and out; group p writes
+// y[s·(8p+k)+q] = tw[7p+k−1]·X_k. The seven twiddles of a group stay in
+// V28..V31 and are used by element.
+TEXT ·radix8PassSplitNEON(SB), NOSPLIT, $0-56
+	MOVD y+0(FP), R0
+	MOVD x+8(FP), R8
+	MOVD step+16(FP), R21
+	MOVD s+24(FP), R17
+	MOVD m+32(FP), R19
+	MOVD tw+40(FP), R16
+	MOVD inv+48(FP), R20
+	LSL  $3, R21, R21
+	R8SETUP
+	LSL  $3, R17, R21
+	SUB  R17, R21, R21 // 7 rows: from the end of a row to the next group
+
+r8group:
+	VLD1  (R16), [V28.S4, V29.S4, V30.S4] // w1 w2 | w3 w4 | w5 w6
+	FMOVD 48(R16), F31                    // w7
+	ADD   $56, R16
+	MOVD  R17, R20
+
+r8inner:
+	R8LOAD
+	R8BFLY
+	FMULE(2, 0, 28, 0)   // y1 = w1·X1
+	FMULE(3, 0, 28, 1)
+	FMULE(6, 10, 28, 2)  // y2 = w2·X2
+	FMULE(7, 10, 28, 3)
+	FMULE(8, 20, 29, 0)  // y3 = w3·X3
+	FMULE(9, 20, 29, 1)
+	FMULE(16, 14, 29, 2) // y4 = w4·X4
+	FMULE(17, 14, 29, 3)
+	VST1.P [V12.S4, V13.S4], 32(R0)
+	FMLSE(2, 1, 28, 1)
+	FMLAE(3, 1, 28, 0)
+	FMLSE(6, 11, 28, 3)
+	FMLAE(7, 11, 28, 2)
+	FMLSE(8, 21, 29, 1)
+	FMLAE(9, 21, 29, 0)
+	FMLSE(16, 15, 29, 3)
+	FMLAE(17, 15, 29, 2)
+	VST1.P [V2.S4, V3.S4], 32(R1)
+	FMULE(24, 4, 30, 0)  // y5 = w5·X5
+	FMULE(25, 4, 30, 1)
+	FMULE(0, 18, 30, 2)  // y6 = w6·X6
+	FMULE(1, 18, 30, 3)
+	FMULE(10, 22, 31, 0) // y7 = w7·X7
+	FMULE(11, 22, 31, 1)
+	VST1.P [V6.S4, V7.S4], 32(R2)
+	VST1.P [V8.S4, V9.S4], 32(R3)
+	FMLSE(24, 5, 30, 1)
+	FMLAE(25, 5, 30, 0)
+	FMLSE(0, 19, 30, 3)
+	FMLAE(1, 19, 30, 2)
+	FMLSE(10, 23, 31, 1)
+	FMLAE(11, 23, 31, 0)
+	VST1.P [V16.S4, V17.S4], 32(R4)
+	VST1.P [V24.S4, V25.S4], 32(R5)
+	VST1.P [V0.S4, V1.S4], 32(R6)
+	VST1.P [V10.S4, V11.S4], 32(R7)
+	SUBS   $32, R20, R20
+	BNE    r8inner
+
+	ADD  R21, R0
+	ADD  R21, R1
+	ADD  R21, R2
+	ADD  R21, R3
+	ADD  R21, R4
+	ADD  R21, R5
+	ADD  R21, R6
+	ADD  R21, R7
+	SUBS $1, R19, R19
+	BNE  r8group
+	RET
+
+// func radix8LastSplitNEON(y, x *complex64, step, s, inv int)
+// The last pass of a transform: one group of s butterflies (s a multiple of
+// 4) whose twiddles are all 1, so y[k·s+q] = X_k with no multiplication;
+// split input (parts step values apart), interleaved output.
+TEXT ·radix8LastSplitNEON(SB), NOSPLIT, $0-40
+	MOVD y+0(FP), R0
+	MOVD x+8(FP), R8
+	MOVD step+16(FP), R21
+	MOVD s+24(FP), R17
+	MOVD inv+32(FP), R20
+	LSL  $3, R21, R21
+	R8SETUP
+	MOVD R17, R20
+
+r8last:
+	R8LOAD
+	R8BFLY
+	VST2.P [V12.S4, V13.S4], 32(R0)
+	VST2.P [V0.S4, V1.S4], 32(R1)
+	VST2.P [V10.S4, V11.S4], 32(R2)
+	VST2.P [V20.S4, V21.S4], 32(R3)
+	VST2.P [V14.S4, V15.S4], 32(R4)
+	VST2.P [V4.S4, V5.S4], 32(R5)
+	VST2.P [V18.S4, V19.S4], 32(R6)
+	VST2.P [V22.S4, V23.S4], 32(R7)
+	SUBS   $32, R20, R20
+	BNE    r8last
+	RET
+
 // ------------------------------------------------------------------ Mul
 
 // func mulNEON(dst, a, b *complex64, n int)

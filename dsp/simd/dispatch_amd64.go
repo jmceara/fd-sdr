@@ -127,6 +127,28 @@ func radix4Pass(y, a, b, c, d []complex64, s int, tw []complex64) {
 	}
 }
 
+// The split layout passes have no amd64 kernel: the FFT keeps its interleaved
+// radix-4 plan here (SplitNative is false) and these run the generic code.
+const splitNative = false
+
+func radix4FirstPassSplit(y, a, b, c, d, tw []complex64) {
+	Radix4FirstPassSplitGeneric(y, a, b, c, d, tw)
+}
+
+func radix4PassSplit(y, a, b, c, d []complex64, s int, tw []complex64) {
+	Radix4PassSplitGeneric(y, a, b, c, d, s, tw)
+}
+
+func radix4LastPassSplit(y, a, b, c, d []complex64) { Radix4LastPassSplitGeneric(y, a, b, c, d) }
+
+func radix8PassSplit(y, x []complex64, step, s int, tw []complex64, inv bool) {
+	Radix8PassSplitGeneric(y, x, step, s, tw, inv)
+}
+
+func radix8LastPassSplit(y, x []complex64, step int, inv bool) {
+	Radix8LastPassSplitGeneric(y, x, step, inv)
+}
+
 func radix4FirstPass(y, a, b, c, d, w1, w2, w3 []complex64) {
 	n := len(a)
 	var m int

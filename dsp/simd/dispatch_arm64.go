@@ -35,13 +35,29 @@ func setImpl(name string) bool {
 
 // Assembly kernels (kernels_arm64.s). n is a multiple of the kernel's block:
 // radix4First, mul, power, magnitude, dotRC 4; cu8, cs16 8. n may be 0.
-// radix4Pass takes m ≥ 1 groups of s butterflies, s a multiple of 4.
+// radix4Pass takes m ≥ 1 groups of s butterflies, s a multiple of 4; so do
+// the split layout passes (n and s multiples of 4, at least one step).
 
 //go:noescape
 func radix4PassNEON(y, a, b, c, d *complex64, s, m int, tw *complex64)
 
 //go:noescape
 func radix4FirstNEON(y, a, b, c, d, w1, w2, w3 *complex64, n int)
+
+//go:noescape
+func radix4FirstSplitNEON(y, a, b, c, d, tw *complex64, n int)
+
+//go:noescape
+func radix4PassSplitNEON(y, a, b, c, d *complex64, s, m int, tw *complex64)
+
+//go:noescape
+func radix4LastSplitNEON(y, a, b, c, d *complex64, s int)
+
+//go:noescape
+func radix8PassSplitNEON(y, x *complex64, step, s, m int, tw *complex64, inv int)
+
+//go:noescape
+func radix8LastSplitNEON(y, x *complex64, step, s, inv int)
 
 //go:noescape
 func mulNEON(dst, a, b *complex64, n int)
@@ -88,6 +104,69 @@ func radix4FirstPass(y, a, b, c, d, w1, w2, w3 []complex64) {
 	if m < n {
 		radix4FirstFrom(y, a, b, c, d, w1, w2, w3, m)
 	}
+}
+
+const splitNative = true
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func radix4FirstPassSplit(y, a, b, c, d, tw []complex64) {
+	n := len(a)
+	if level == levelGeneric || n == 0 || n%4 != 0 {
+		Radix4FirstPassSplitGeneric(y, a, b, c, d, tw)
+		return
+	}
+	b, c, d = b[:n], c[:n], d[:n]
+	y, tw = y[:4*n], tw[:3*n]
+	radix4FirstSplitNEON(&y[0], &a[0], &b[0], &c[0], &d[0], &tw[0], n)
+}
+
+func radix4PassSplit(y, a, b, c, d []complex64, s int, tw []complex64) {
+	if level == levelGeneric || s <= 0 || s%4 != 0 || len(a) < s || len(a)%s != 0 {
+		Radix4PassSplitGeneric(y, a, b, c, d, s, tw)
+		return
+	}
+	n := len(a)
+	m := n / s
+	b, c, d = b[:n], c[:n], d[:n]
+	y, tw = y[:4*n], tw[:3*m]
+	radix4PassSplitNEON(&y[0], &a[0], &b[0], &c[0], &d[0], s, m, &tw[0])
+}
+
+func radix4LastPassSplit(y, a, b, c, d []complex64) {
+	s := len(a)
+	if level == levelGeneric || s == 0 || s%4 != 0 {
+		Radix4LastPassSplitGeneric(y, a, b, c, d)
+		return
+	}
+	b, c, d = b[:s], c[:s], d[:s]
+	y = y[:4*s]
+	radix4LastSplitNEON(&y[0], &a[0], &b[0], &c[0], &d[0], s)
+}
+
+func radix8PassSplit(y, x []complex64, step, s int, tw []complex64, inv bool) {
+	m := len(tw) / 7
+	if level == levelGeneric || m == 0 || s <= 0 || s%4 != 0 || step%4 != 0 || step < m*s {
+		Radix8PassSplitGeneric(y, x, step, s, tw, inv)
+		return
+	}
+	x, y = x[:7*step+m*s], y[:8*m*s]
+	radix8PassSplitNEON(&y[0], &x[0], step, s, m, &tw[0], boolInt(inv))
+}
+
+func radix8LastPassSplit(y, x []complex64, step int, inv bool) {
+	s := len(y) / 8
+	if level == levelGeneric || s == 0 || s%4 != 0 || step%4 != 0 || step < s {
+		Radix8LastPassSplitGeneric(y, x, step, inv)
+		return
+	}
+	x, y = x[:7*step+s], y[:8*s]
+	radix8LastSplitNEON(&y[0], &x[0], step, s, boolInt(inv))
 }
 
 func mul(dst, a, b []complex64) {

@@ -4,7 +4,11 @@
 // transform built on the complex one. Complex128 libraries (gonum) double the
 // memory traffic; this one stays in complex64 end to end.
 //
-// A Plan owns its scratch buffer, so one Plan must not be used by two
+// Where the split layout passes have vector kernels (arm64, simd.SplitNative)
+// sizes 16 to 16384 take another plan (split.go): radix-8 passes and a layout
+// that needs no de-interleaving between passes.
+//
+// A Plan owns its scratch buffers, so one Plan must not be used by two
 // goroutines at once; the twiddle tables behind it are immutable and shared.
 // Transforms are unnormalised: Inverse(Forward(x)) = N·x.
 package fft
@@ -14,6 +18,8 @@ import (
 	"math"
 	"math/bits"
 	"sync"
+
+	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
 )
 
 // ErrSize is returned for a size that is not a power of two ≥ 1.
@@ -26,9 +32,13 @@ type stage struct {
 	tw          []complex64 // radix 4: w1,w2,w3 per p (3·n/4; planar w1[]|w2[]|w3[] when s = 1); radix 2: w per p (n/2)
 }
 
-// tables are the immutable per-size twiddles of both directions.
+// tables are the immutable per-size twiddles of both directions. split says
+// that the stages are those of the split layout plan (split.go), pad is the
+// gap that plan leaves between the eight parts of a radix-8 pass input.
 type tables struct {
 	fwd, inv []stage
+	split    bool
+	pad      int
 }
 
 var cache sync.Map // int → *tables
@@ -67,25 +77,45 @@ func tablesFor(n int) *tables {
 	if t, ok := cache.Load(n); ok {
 		return t.(*tables)
 	}
-	t := &tables{fwd: buildStages(n, -1), inv: buildStages(n, +1)}
-	v, _ := cache.LoadOrStore(n, t)
+	v, _ := cache.LoadOrStore(n, buildTables(n, simd.SplitNative() && n >= splitMin && n <= splitMax))
 	return v.(*tables)
+}
+
+func buildTables(n int, split bool) *tables {
+	if split {
+		return &tables{fwd: buildSplitStages(n, -1), inv: buildSplitStages(n, +1), split: true, pad: splitPad(n)}
+	}
+	return &tables{fwd: buildStages(n, -1), inv: buildStages(n, +1)}
 }
 
 // Plan transforms complex64 vectors of one size.
 type Plan struct {
 	n       int
 	t       *tables
-	scratch []complex64
+	scratch []complex64 // interleaved plan: the buffer the passes alternate with dst
+	a, b    []complex64 // split plan: the two buffers between the passes
 }
 
 // NewPlan returns a plan for size n (a power of two). The twiddles come from
-// the shared cache; only the scratch buffer is allocated per plan.
+// the shared cache; only the scratch buffers are allocated per plan.
 func NewPlan(n int) (*Plan, error) {
 	if n < 1 || bits.OnesCount(uint(n)) != 1 {
 		return nil, ErrSize
 	}
-	return &Plan{n: n, t: tablesFor(n), scratch: make([]complex64, n)}, nil
+	return newPlan(n, tablesFor(n)), nil
+}
+
+func newPlan(n int, t *tables) *Plan {
+	p := &Plan{n: n, t: t}
+	if !t.split {
+		p.scratch = make([]complex64, n)
+		return p
+	}
+	p.a = make([]complex64, n+7*t.pad)
+	if len(t.fwd) > 2 {
+		p.b = make([]complex64, n+7*t.pad)
+	}
+	return p
 }
 
 // Len returns the transform size.
@@ -99,6 +129,10 @@ func (p *Plan) Forward(dst, src []complex64) { p.run(p.t.fwd, dst[:p.n], src[:p.
 func (p *Plan) Inverse(dst, src []complex64) { p.run(p.t.inv, dst[:p.n], src[:p.n], true) }
 
 func (p *Plan) run(st []stage, dst, src []complex64, inv bool) {
+	if p.t.split {
+		p.runSplit(st, dst, src, inv)
+		return
+	}
 	k := len(st)
 	if k == 0 {
 		dst[0] = src[0]

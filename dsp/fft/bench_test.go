@@ -10,7 +10,7 @@ import (
 
 // Benchmarks against gonum (complex128, test-only reference).
 
-var benchSizes = []int{1024, 4096, 16384}
+var benchSizes = []int{1024, 4096, 8192, 16384}
 
 // forImpls runs fn once per kernel implementation of this CPU (generic =
 // the scalar "before", sse2/avx2/neon = "after").
@@ -31,6 +31,30 @@ func BenchmarkForward(b *testing.B) {
 		forImpls(b, fmt.Sprint(n, "/"), func(b *testing.B) {
 			b.SetBytes(int64(n) * 8)
 			for b.Loop() {
+				p.Forward(y, x)
+			}
+		})
+	}
+}
+
+// BenchmarkForwardCold is the forward transform with nothing in the caches:
+// before every call (outside the timed region) a 4 MiB buffer is written,
+// which evicts the input, the scratch buffers and the twiddles from a 1 MiB
+// L2. A receiver sits between this and BenchmarkForward.
+func BenchmarkForwardCold(b *testing.B) {
+	flush := make([]byte, 4<<20)
+	for _, n := range []int{8192, 16384} {
+		p, _ := NewPlan(n)
+		x := randVec(n, 1)
+		y := make([]complex64, n)
+		forImpls(b, fmt.Sprint(n, "/"), func(b *testing.B) {
+			b.SetBytes(int64(n) * 8)
+			for b.Loop() {
+				b.StopTimer()
+				for i := 0; i < len(flush); i += 64 {
+					flush[i]++
+				}
+				b.StartTimer()
 				p.Forward(y, x)
 			}
 		})
