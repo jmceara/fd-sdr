@@ -68,16 +68,21 @@ func TestDefaultConfig(t *testing.T) {
 		n, overlap int
 		rate       float64
 	}{
-		{2.048e6, 16384, 4096, 16000},
-		{1.024e6, 8192, 2048, 16000},
-		{2.4e6, 16384, 4096, 18750},
-		{3e6, 16384, 4096, 23437.5},
+		{2.048e6, 16384, 3072, 16000},
+		{1.024e6, 8192, 1536, 16000},
+		{2.4e6, 16384, 3072, 18750},
+		{3e6, 16384, 3072, 23437.5},
 	}
 	for _, c := range cases {
 		b := newBank(t, c.fs)
 		got := b.Config()
 		if got.FFTSize != c.n || got.ChannelSize != 128 || got.Overlap != c.overlap || got.ChannelRate() != c.rate {
 			t.Errorf("fs=%v: %+v rate=%v", c.fs, got, got.ChannelRate())
+		}
+		// The 10 kHz voice filter of a 25 kHz channel (passband 5/16 of the
+		// channel rate) must fit the default overlap.
+		if _, err := b.AddChannel(ChannelSpec{PassbandHz: c.rate * 5 / 16}, nil); err != nil {
+			t.Errorf("fs=%v: widest default channel: %v", c.fs, err)
 		}
 	}
 }

@@ -36,6 +36,10 @@ const (
 	defaultChannelSize = 128
 	// minChannelRate is the lowest channel rate DefaultConfig picks.
 	minChannelRate = 12000
+	// widestPassband is the passband, as a share of the channel rate, that
+	// DefaultConfig's overlap holds (5 kHz at 16 kHz: the 10 kHz voice filter
+	// of a 25 kHz channel).
+	widestPassband = 5.0 / 16
 )
 
 // Config is the shape of a bank. The channel rate is ChannelSize·SampleRate/
@@ -52,14 +56,25 @@ type Config struct {
 }
 
 // DefaultConfig returns M = 128, the largest power-of-two decimation D whose
-// channel rate fs/D is ≥ 12 kHz, N = M·D and Overlap = N/4. At 2.048 MS/s that
-// is N = 16384 (16 kHz channels, 125 Hz bins); at 1.024 MS/s N = 8192.
+// channel rate fs/D is ≥ 12 kHz, N = M·D and the overlap of the widest channel
+// filter it expects (passband 5/16 of the channel rate, stopband at half of
+// it, default attenuation), rounded up to a multiple of D. At 2.048 MS/s that
+// is N = 16384, Overlap 3072 (16 kHz channels, 125 Hz bins, 5 kHz passband);
+// at 1.024 MS/s N = 8192, Overlap 1536. A wider channel gets
+// ErrFilterTooLong. The overlap used to be N/4: one FFT every 12288 samples
+// instead of 13312 at 2.048 MS/s, 8 % more FFTs for nothing.
 func DefaultConfig(sampleRate float64) Config {
 	d := 1
 	for sampleRate/float64(2*d) >= minChannelRate && d < 1<<20 {
 		d *= 2
 	}
-	return Config{SampleRate: sampleRate, FFTSize: defaultChannelSize * d, ChannelSize: defaultChannelSize}
+	c := Config{SampleRate: sampleRate, FFTSize: defaultChannelSize * d, ChannelSize: defaultChannelSize}
+	rate := c.ChannelRate()
+	taps := dsp.KaiserTaps(DefaultAttenuationDB+dsp.DesignMarginDB, (rate/2-rate*widestPassband)/sampleRate)
+	if ov := (taps - 1 + d - 1) / d * d; ov > 0 && ov <= c.FFTSize/4 {
+		c.Overlap = ov
+	}
+	return c
 }
 
 func isPow2(n int) bool { return n > 0 && bits.OnesCount(uint(n)) == 1 }

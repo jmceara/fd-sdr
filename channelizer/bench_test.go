@@ -135,5 +135,5 @@ func ExampleBank() {
 		// y: 16 kHz complex baseband of the channel, valid during this call.
 	})
 	fmt.Println(bank.Config().ChannelRate(), bank.Config().Hop(), ch.Bin(), len(ch.Taps()))
-	// Output: 16000 12288 5400 2285
+	// Output: 16000 13312 5400 2285
 }
