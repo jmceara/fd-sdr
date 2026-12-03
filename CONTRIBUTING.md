@@ -64,6 +64,8 @@ All of them must pass. A data race is a bug to fix, never to silence.
 A change in behaviour, options or API updates the documentation in the same change. English is the
 reference language (`docs/en/`); keep the Portuguese version (`docs/pt/`) in step.
 
+**The public README is part of the product.** Any change that affects users or the content the README describes (features, options, requirements, installation, supported hardware, screenshots, names, links) must update `README.md` and `README.pt.md` in the same change, so they are always current. A change that touches either README without the other is incomplete.
+
 ## Commits
 
 Small and focused, one subject each, with a message that says what changed and why.

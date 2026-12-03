@@ -65,6 +65,8 @@ Tudo precisa passar. Uma corrida de dados é um defeito a corrigir, nunca a esco
 Mudança de comportamento, opção ou API atualiza a documentação na mesma mudança. O inglês é a referência
 (`docs/en/`); mantenha a versão em português (`docs/pt/`) em dia.
 
+**O README público faz parte do produto.** Toda mudança que afete o usuário ou o conteúdo que o README descreve (recursos, opções, requisitos, instalação, hardware suportado, capturas de tela, nomes, links) deve atualizar `README.md` e `README.pt.md` na mesma mudança, para que estejam sempre atuais. Mudança que altera um README sem o outro está incompleta.
+
 ## Commits
 
 Pequenos e focados, um assunto cada, com uma mensagem que diga o que mudou e por quê.
