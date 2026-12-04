@@ -57,6 +57,11 @@ const (
 	defaultAsyncBuffers = 15
 	eepromFlagsOffset   = 7    // EEPROM byte with the IR-endpoint flag
 	eepromIRFlag        = 0x02 // clear ⇒ the Blog library forces the bias-tee on
+	// hfTop is the top of the HF range the RTL-SDR Blog library may sample
+	// directly by itself: a tune from below it (the 0 Hz of a unit just opened
+	// included) to above it can switch the input back to the tuner, which
+	// re-initialises the tuner and drops a manual gain (see SetCenter).
+	hfTop = 30_000_000
 )
 
 // Device is one open RTL-SDR unit. It implements driver.Device.
@@ -76,6 +81,8 @@ type Device struct {
 	gains      []float64
 	biasForced bool
 	direct     int32
+	gain       driver.GainSpec // the last gain SetGain applied (gainSet)
+	gainSet    bool
 	rate       int
 	started    bool
 	closed     bool
@@ -306,12 +313,31 @@ func (d *Device) SetCenter(hz int64) error {
 	if hz < lo || hz > hi {
 		return fmt.Errorf("rtlsdr: %d Hz outside %d–%d Hz for this tuner/input", hz, lo, hi)
 	}
+	prev := d.center.Load()
 	if code := d.lib.setCenterFreq(d.h, uint32(hz)); code != 0 {
 		return codeErr("rtlsdr_set_center_freq", code)
 	}
 	d.center.Store(hz)
 	d.gen.Add(1)
+	if prev < hfTop && hz >= hfTop {
+		// The RTL-SDR Blog library samples directly by itself below the
+		// tuner's range (a unit just opened sits at 0 Hz) and, tuning back
+		// into it, re-initialises the tuner: a manual gain set before is
+		// gone and the R82xx runs on its own AGC (measured: noise 20–37 dB
+		// up and hunting). Apply it again.
+		return d.reapplyGainLocked()
+	}
 	return nil
+}
+
+// reapplyGainLocked applies the last gain again after the library
+// re-initialised the tuner (nothing before the first SetGain, nothing on the
+// ADC inputs). Caller holds d.mu.
+func (d *Device) reapplyGainLocked() error {
+	if !d.gainSet || d.direct != 0 {
+		return nil
+	}
+	return d.applyGainLocked(d.gain)
 }
 
 // SetSampleRate changes the rate; only while not streaming.
@@ -339,13 +365,26 @@ func (d *Device) SetSampleRate(rate int) error {
 
 // SetGain applies auto (tuner AGC) or an overall dB gain snapped to the
 // tuner's table. Order: manual mode → gain → RTL AGC as
-// configured, because selecting manual mode resets the R82xx gain.
+// configured, because selecting manual mode resets the R82xx gain. The
+// driver applies it again when the library re-initialises the tuner (the
+// first tune out of HF, direct sampling switched off), so it may come before
+// SetCenter.
 func (d *Device) SetGain(g driver.GainSpec) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.closed {
 		return errClosed
 	}
+	if err := d.applyGainLocked(g); err != nil {
+		return err
+	}
+	d.gain, d.gainSet = g, true
+	return nil
+}
+
+// applyGainLocked writes a gain to the unit (SetGain without the
+// bookkeeping). Caller holds d.mu.
+func (d *Device) applyGainLocked(g driver.GainSpec) error {
 	switch g.Mode {
 	case driver.GainAuto:
 		if code := d.lib.setTunerGainMode(d.h, false); code != 0 {
@@ -435,7 +474,11 @@ func (d *Device) SetDirectSampling(mode int) error {
 	if code := d.lib.setDirectSampling(d.h, int32(mode)); code != 0 {
 		return codeErr("rtlsdr_set_direct_sampling", code)
 	}
+	was := d.direct
 	d.direct = int32(mode)
+	if was != 0 && mode == 0 {
+		return d.reapplyGainLocked() // back on the tuner: the library re-initialised it
+	}
 	return nil
 }
 

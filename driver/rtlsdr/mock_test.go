@@ -732,3 +732,62 @@ func TestSetBlockDuration_SizesTheNextStart(t *testing.T) {
 		hasSeq(t, m.log(), "reset", fmt.Sprintf("readasync %d %d", defaultAsyncBuffers, c.want))
 	}
 }
+
+// A gain set before the first tune must survive it. The RTL-SDR Blog library
+// samples directly by itself while the stored frequency is below the tuner's
+// range (0 Hz on a unit just opened) and re-initialises the tuner when a tune
+// brings it back, which drops the manual gain: the R820T then ran on its own
+// AGC (measured on a Pi: raw noise 20–37 dB up and hunting, every squelch of
+// the receiver opening on it). The host applies the gain before the centre.
+func TestSetCenter_ReappliesGainLeavingHF_RegressionGainLostOnFirstTune(t *testing.T) {
+	m := newMock("a")
+	d, err := openWith(m, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Before any SetGain a tune writes nothing else.
+	m.reset()
+	if err := d.SetCenter(118_000_000); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.log(), ","); got != "freq 118000000" {
+		t.Fatalf("first tune without a gain: %v", got)
+	}
+
+	m = newMock("a")
+	if d, err = openWith(m, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetGain(driver.GainSpec{Mode: driver.GainDB, DB: 15.7}); err != nil {
+		t.Fatal(err)
+	}
+	gain := m.log()[len(m.log())-3:] // gainmode true, gain N, agc false
+	m.reset()
+	if err := d.SetCenter(118_775_000); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join(append([]string{"freq 118775000"}, gain...), ",")
+	if got := strings.Join(m.log(), ","); got != want {
+		t.Fatalf("first tune after SetGain: %v, want %v", got, want)
+	}
+	// A retune inside the tuner's range (a scan step) leaves the gain alone.
+	m.reset()
+	if err := d.SetCenter(119_000_000); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.log(), ","); got != "freq 119000000" {
+		t.Fatalf("VHF retune: %v", got)
+	}
+	// Leaving direct sampling re-initialises the tuner too.
+	if err := d.SetDirectSampling(2); err != nil {
+		t.Fatal(err)
+	}
+	m.reset()
+	if err := d.SetDirectSampling(0); err != nil {
+		t.Fatal(err)
+	}
+	want = strings.Join(append([]string{"direct 0"}, gain...), ",")
+	if got := strings.Join(m.log(), ","); got != want {
+		t.Fatalf("direct sampling off: %v, want %v", got, want)
+	}
+}
