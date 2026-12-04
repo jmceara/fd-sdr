@@ -173,6 +173,9 @@ func radix4FirstPass(y, a, b, c, d, w1, w2, w3 []complex64) {
 	}
 }
 
+// mulAcc has no x86 kernel: the desktop has the cycles to spare.
+func mulAcc(dst, a, b []complex64) { MulAccGeneric(dst, a, b) }
+
 func mul(dst, a, b []complex64) {
 	n := len(dst)
 	var m int
@@ -239,6 +242,15 @@ func magnitude(dst []float32, x []complex64) {
 	}
 }
 
+// dotRR has no x86 kernel: the scalar code is fast enough on those cores.
+func dotRR(taps, x []float32) float32 { return DotRRGeneric(taps, x) }
+
+func firRRStep(dst, taps, x []float32, step int) { FIRRRStepGeneric(dst, taps, x, step) }
+
+func nlms16(w *[16]float32, line, x, y []float32, mu, eps float32) {
+	NLMS16Generic(w, line, x, y, mu, eps)
+}
+
 func dotRC(taps []float32, x []complex64) complex64 {
 	n := len(taps)
 	m := n &^ 7
@@ -297,4 +309,32 @@ func cs16(dst []complex64, src []byte) {
 	if m < n {
 		CS16Generic(dst[m:], src[4*m:])
 	}
+}
+
+// cu8Affine has no x86 kernel: the boards that need it are ARM.
+func cu8Affine(dst []complex64, src []byte, k [5]float32) [5]float64 {
+	return CU8AffineGeneric(dst, src, k)
+}
+
+// firRC: one dot product per output (the x86 dotRC kernels are wide enough).
+func firRC(dst []complex64, taps []float32, x []complex64) {
+	w := len(taps)
+	x = x[:len(dst)+w-1]
+	for j := range dst {
+		dst[j] = dotRC(taps, x[j:j+w])
+	}
+}
+
+// horner has no x86 kernel: the boards that need it are ARM.
+func horner(dst, z []complex64, stride, cols int, w, h []complex64) {
+	HornerGeneric(dst, z, stride, cols, w, h)
+}
+
+// cu8AffineCols has no x86 kernel: the boards that need it are ARM.
+func cu8AffineColsNM(cols []complex64, stride, p int, src []byte, k [5]float32) {
+	CU8AffineColsGeneric(cols, stride, p, src, k)
+}
+
+func cu8AffineCols(cols []complex64, stride, p int, src []byte, k [5]float32) [5]float64 {
+	return CU8AffineColsGeneric(cols, stride, p, src, k)
 }

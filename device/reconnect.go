@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"git.jonis.com.br/jmaurin/fd-sdr/driver"
 	"git.jonis.com.br/jmaurin/fd-sdr/internal/backoff"
@@ -44,7 +45,10 @@ type Lease struct {
 	seq atomic.Uint64
 }
 
-var _ driver.Device = (*Lease)(nil)
+var (
+	_ driver.Device     = (*Lease)(nil)
+	_ driver.BlockSizer = (*Lease)(nil)
+)
 
 var errNoBiasRead = errors.New("device: the antenna feed cannot be read back")
 
@@ -59,6 +63,7 @@ type leaseSettings struct {
 	biasSet   bool
 	centerSet bool
 	rateSet   bool
+	blockDur  time.Duration // SetBlockDuration (0 = the driver's default)
 }
 
 // Key is the device identity this lease holds.
@@ -151,6 +156,17 @@ func (l *Lease) SetBiasTee(on bool) error {
 	return err
 }
 
+// SetBlockDuration passes the block length to a device that takes one
+// (driver.BlockSizer), now and after every reconnection; others ignore it.
+func (l *Lease) SetBlockDuration(d time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.st.blockDur = d
+	if bs, ok := l.inner.(driver.BlockSizer); ok {
+		bs.SetBlockDuration(d)
+	}
+}
+
 // CanReadBiasTee reports whether the device behind the lease reads the antenna feed back from the
 // hardware (driver.BiasTeeReader); false while it reconnects. Without it every lease would look like a reader.
 func (l *Lease) CanReadBiasTee() bool {
@@ -193,6 +209,9 @@ func (s leaseSettings) apply(d driver.Device) error {
 		if err := d.SetBiasTee(s.bias); err != nil {
 			return err
 		}
+	}
+	if bs, ok := d.(driver.BlockSizer); ok && s.blockDur > 0 {
+		bs.SetBlockDuration(s.blockDur)
 	}
 	if s.centerSet {
 		return d.SetCenter(s.center)

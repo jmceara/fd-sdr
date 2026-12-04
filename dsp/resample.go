@@ -2,7 +2,11 @@
 
 package dsp
 
-import "math"
+import (
+	"math"
+
+	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+)
 
 // ArbitraryBranches is the number of polyphase branches of the arbitrary-ratio resampler.
 const ArbitraryBranches = 64
@@ -54,7 +58,9 @@ func polyphaseBank(s ResamplerSpec, branches int, lowerRatio float64) ([]float32
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	width := (len(proto) + branches - 1) / branches
+	// Rounded up to a multiple of 4 (zero taps at the old end): the vector
+	// dot products then run without a scalar tail.
+	width := ((len(proto)+branches-1)/branches + 3) &^ 3
 	if width > MaxTaps {
 		return nil, 0, 0, ErrInvalidParameter
 	}
@@ -80,9 +86,10 @@ type Rational struct {
 	bank  []float32
 	adv   []int // inputs to advance after an output of branch p
 	next  []int // branch of the following output
-	line  delayLine
-	pos   int // newest input index of the next output, relative to the next call
-	p     int // branch of the next output
+	line  delayLine[complex64]
+	lineR delayLine[float32] // history of ProcessReal
+	pos   int                // newest input index of the next output, relative to the next call
+	p     int                // branch of the next output
 }
 
 // NewRational returns a resampler by interpolation/decimation (reduced; each
@@ -101,7 +108,8 @@ func NewRational(interpolation, decimation int, s ResamplerSpec) (*Rational, err
 		return nil, err
 	}
 	r := &Rational{l: l, m: m, width: width, delay: delay, bank: bank,
-		adv: make([]int, l), next: make([]int, l), line: newDelayLine(width)}
+		adv: make([]int, l), next: make([]int, l), line: newDelayLine[complex64](width),
+		lineR: newDelayLine[float32](width)}
 	for p := range l {
 		r.adv[p] = (p + m) / l
 		r.next[p] = (p + m) % l
@@ -129,7 +137,85 @@ func (r *Rational) OutputsFor(n int) int {
 }
 
 // Reset clears the history and the phase.
-func (r *Rational) Reset() { r.line.reset(); r.pos, r.p = 0, 0 }
+func (r *Rational) Reset() { r.line.reset(); r.lineR.reset(); r.pos, r.p = 0, 0 }
+
+// Skip moves the phase as if n inputs had been processed, without computing
+// anything, and returns the outputs those inputs would have produced. A
+// negative n moves it back by −n inputs (and returns minus the outputs they
+// produced): Skip(−n) then Process of n inputs ends at the phase it started
+// from. The history is left as it was: Prime it before the next Process.
+func (r *Rational) Skip(n int) int {
+	l, m := int64(r.l), int64(r.m)
+	t := int64(r.pos)*l + int64(r.p) // time of the next output, in 1/L inputs, in [0, M)
+	var k int64
+	if n >= 0 {
+		k = int64(r.OutputsFor(n))
+		t += k*m - int64(n)*l
+	} else {
+		back := t - int64(n)*l
+		t = back % m
+		k = -(back - t) / m
+	}
+	r.pos, r.p = int(t/l), int(t%l)
+	return int(k)
+}
+
+// Prime makes the end of hist the history, as if hist had been the last
+// inputs; the phase is not changed.
+func (r *Rational) Prime(hist []complex64) { r.line.prime(hist) }
+
+// PrimeReal is Prime for the real history of ProcessReal.
+func (r *Rational) PrimeReal(hist []float32) { r.lineR.prime(hist) }
+
+// ProcessReal is Process for real samples: the same filter, phase and output
+// count, with half the multiply-adds of carrying them as complex with a zero
+// imaginary part. It keeps its own history (PrimeReal): feed a Rational
+// either real or complex samples, not both.
+func (r *Rational) ProcessReal(dst, src []float32) (nOut, nIn int) {
+	w := r.width
+	pos, p := r.pos, r.p
+	if r.l == 1 { // decimation only: one branch, one strided pass per piece
+		for off := 0; off < len(src); {
+			pc := src[off:min(off+piece, len(src))]
+			buf := r.lineR.load(pc)
+			if pos < len(pc) {
+				k := min(len(dst)-nOut, (len(pc)-pos+r.m-1)/r.m)
+				simd.FIRRRStep(dst[nOut:nOut+k], r.bank[:w], buf[pos:], r.m)
+				nOut, pos = nOut+k, pos+k*r.m
+				if pos < len(pc) { // dst is full
+					r.lineR.shift(pos)
+					r.pos = 0
+					return nOut, off + pos
+				}
+			}
+			pos -= len(pc)
+			r.lineR.shift(len(pc))
+			off += len(pc)
+		}
+		r.pos = pos
+		return nOut, len(src)
+	}
+	for off := 0; off < len(src); {
+		pc := src[off:min(off+piece, len(src))]
+		buf := r.lineR.load(pc)
+		for pos < len(pc) {
+			if nOut == len(dst) {
+				r.lineR.shift(pos)
+				r.pos, r.p = 0, p
+				return nOut, off + pos
+			}
+			dst[nOut] = simd.DotRR(r.bank[p*w:(p+1)*w], buf[pos:pos+w])
+			nOut++
+			pos += r.adv[p]
+			p = r.next[p]
+		}
+		pos -= len(pc)
+		r.lineR.shift(len(pc))
+		off += len(pc)
+	}
+	r.pos, r.p = pos, p
+	return nOut, len(src)
+}
 
 // Process resamples src into dst and returns the outputs written and the
 // inputs consumed (all of src unless dst filled up first).
@@ -168,8 +254,8 @@ type Arbitrary struct {
 	width int
 	delay float64
 	bank  []float32
-	line  delayLine // width+1: branch 0 of the next input closes the last interval
-	pos   int64     // time of the next output relative to the next call, 24.40
+	line  delayLine[complex64] // width+1: branch 0 of the next input closes the last interval
+	pos   int64                // time of the next output relative to the next call, 24.40
 }
 
 // NewArbitrary returns a resampler by ratio = output rate / input rate.
@@ -182,7 +268,7 @@ func NewArbitrary(ratio float64, s ResamplerSpec) (*Arbitrary, error) {
 		return nil, err
 	}
 	return &Arbitrary{ratio: ratio, step: int64(math.Round(float64(fracOne) / ratio)),
-		width: width, delay: delay, bank: bank, line: newDelayLine(width + 1)}, nil
+		width: width, delay: delay, bank: bank, line: newDelayLine[complex64](width + 1)}, nil
 }
 
 // Ratio returns the requested ratio.
@@ -208,6 +294,23 @@ func (a *Arbitrary) OutputsFor(n int) int {
 
 // Reset clears the history and the position.
 func (a *Arbitrary) Reset() { a.line.reset(); a.pos = 0 }
+
+// Skip is Rational.Skip for the arbitrary ratio.
+func (a *Arbitrary) Skip(n int) int {
+	if n >= 0 {
+		k := a.OutputsFor(n)
+		a.pos += int64(k)*a.step - int64(n)*fracOne
+		return k
+	}
+	// pos lies in [−1, step−1) inputs (24.40) after any call; keep it there.
+	back := a.pos + int64(-n)*fracOne + fracOne
+	t := back % a.step
+	a.pos = t - fracOne
+	return -int((back - t) / a.step)
+}
+
+// Prime is Rational.Prime for the arbitrary ratio.
+func (a *Arbitrary) Prime(hist []complex64) { a.line.prime(hist) }
 
 // Process resamples src into dst and returns the outputs written and the
 // inputs consumed (all of src unless dst filled up first).

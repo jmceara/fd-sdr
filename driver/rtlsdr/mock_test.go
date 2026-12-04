@@ -675,3 +675,60 @@ func TestLoad_MissingLibraryIsUnavailable(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 }
+
+// BlockBytes 0 sizes blocks to about 32 ms at the rate the stream starts with
+// (64–256 KiB), and re-sizes them when the rate changed after Open.
+func TestAutoBlockBytes_FollowsTheStartRate(t *testing.T) {
+	for _, c := range []struct{ rate, want int }{
+		{250000, 64 << 10}, {1024000, 64 << 10}, {1200000, 80 << 10},
+		{2048000, 128 << 10}, {2400000, 160 << 10}, {3200000, 208 << 10}, {9000000, 320 << 10},
+	} {
+		if got := AutoBlockBytes(c.rate); got != c.want {
+			t.Errorf("AutoBlockBytes(%d) = %d, want %d", c.rate, got, c.want)
+		}
+	}
+	m := newMock("a")
+	d, err := openWith(m, Options{Rate: 2048000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Pool().Get().Samples) != 128<<10 {
+		t.Fatal("pool not sized for 2.048 MS/s at Open")
+	}
+	if err := d.SetSampleRate(1024000); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Start(context.Background(), &collect{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	hasSeq(t, m.log(), "reset", fmt.Sprintf("readasync %d %d", defaultAsyncBuffers, 64<<10))
+}
+
+// A block length set before Start sizes the blocks of that stream: 80 ms at
+// 2.048 MS/s is 320 KiB; 0 goes back to the default.
+func TestSetBlockDuration_SizesTheNextStart(t *testing.T) {
+	if got := BlockBytesFor(2048000, 80*time.Millisecond); got != 320<<10 {
+		t.Errorf("BlockBytesFor(2.048 MS/s, 80 ms) = %d, want %d", got, 320<<10)
+	}
+	for _, c := range []struct {
+		dur  time.Duration
+		want int
+	}{{80 * time.Millisecond, 320 << 10}, {0, 128 << 10}} {
+		m := newMock("a")
+		d, err := openWith(m, Options{Rate: 2048000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.SetBlockDuration(c.dur)
+		if err := d.Start(context.Background(), &collect{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
+		hasSeq(t, m.log(), "reset", fmt.Sprintf("readasync %d %d", defaultAsyncBuffers, c.want))
+	}
+}

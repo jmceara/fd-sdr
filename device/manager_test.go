@@ -565,3 +565,76 @@ func TestLease_BiasTeeReadBackFollowsTheDevice(t *testing.T) {
 		t.Errorf("read-back %v %v, want true", on, err)
 	}
 }
+
+// sizerDevice records the block length it is given (driver.BlockSizer, like the RTL-SDR driver).
+type sizerDevice struct {
+	*fake.Device
+	mu  sync.Mutex
+	dur time.Duration
+}
+
+func (d *sizerDevice) SetBlockDuration(dur time.Duration) {
+	d.mu.Lock()
+	d.dur = dur
+	d.mu.Unlock()
+}
+
+func (d *sizerDevice) blockDuration() time.Duration {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.dur
+}
+
+type sizerSource struct {
+	fakeSource
+	devs []*sizerDevice
+}
+
+func (s *sizerSource) Open(ctx context.Context, t Target) (driver.Device, error) {
+	d, err := s.fakeSource.Open(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	sd := &sizerDevice{Device: d.(*fake.Device)}
+	s.mu.Lock()
+	s.devs = append(s.devs, sd)
+	s.mu.Unlock()
+	return sd, nil
+}
+
+// The block length set on a lease reaches the device and the device reopened after a loss.
+func TestLease_BlockDurationSurvivesReconnect(t *testing.T) {
+	src := &sizerSource{}
+	src.set(unit("A"))
+	m := New(Options{Sources: []Source{src}, clock: &clock{}, seed: 5})
+	ev, cancel := m.Subscribe(256)
+	defer cancel()
+	m.Discover(context.Background())
+	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	l.SetBlockDuration(80 * time.Millisecond)
+	sink := make(chanSink, 4)
+	if err := l.Start(context.Background(), sink); err != nil {
+		t.Fatal(err)
+	}
+	(<-sink).Release()
+	src.mu.Lock()
+	first := src.devs[0]
+	src.mu.Unlock()
+	if got := first.blockDuration(); got != 80*time.Millisecond {
+		t.Fatalf("device block length %v", got)
+	}
+	first.Lose()
+	waitFor(t, ev, "reconnecting", func(e Event) bool { return e.Kind == KindState && e.State == Reconnecting })
+	waitFor(t, ev, "running again", func(e Event) bool { return e.Kind == KindState && e.State == Running })
+	src.mu.Lock()
+	again := src.devs[len(src.devs)-1]
+	n := len(src.devs)
+	src.mu.Unlock()
+	if n != 2 || again.blockDuration() != 80*time.Millisecond {
+		t.Fatalf("%d devices, reopened one has %v", n, again.blockDuration())
+	}
+}

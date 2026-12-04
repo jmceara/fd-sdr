@@ -33,7 +33,7 @@ Order: the override you configure (file or folder), the application folders belo
 
 ## Behaviour worth knowing
 
-- **RTL-SDR** reads with `read_async` by default: `read_sync` keeps a single transfer in flight and lost samples in tests. The bias-tee is off unless requested; some units force it on through their EEPROM (`BiasTeeLocked`). Identical dongles need different serials (`rtl_eeprom -s`).
+- **RTL-SDR** reads with `read_async` by default: `read_sync` keeps a single transfer in flight and lost samples in tests. Blocks last 32 ms unless the host asks otherwise before `Start` (`driver.BlockSizer`): longer blocks cost less per second, shorter ones lose less after a retune. The bias-tee is off unless requested; some units force it on through their EEPROM (`BiasTeeLocked`). Identical dongles need different serials (`rtl_eeprom -s`).
 - **Airspy** corrects frequency in software (libairspy has no PPM call). The RF bias **stays on after the program exits**; opening always writes the configured state.
 - **SoapySDR** requires API 0.8. The bias-tee switch is offered only when the module answers the setting.
 - **rtl_tcp** reconnects to the same address with back-off (1 s to 30 s) and re-applies the settings. 2.048 MS/s needs about 32 Mbit/s.

@@ -2,7 +2,11 @@
 
 package dsp
 
-import "math"
+import (
+	"math"
+
+	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+)
 
 // iqChunk is how many samples are summed in float32 before the sums move to
 // float64: short enough that float32 rounding stays far below the −60 dBc goal.
@@ -140,15 +144,77 @@ func (c *IQCorrector) Process(dst, src []complex64) int {
 	}
 	nf := float64(n)
 	mI, mQ := sI/nf, sQ/nf
+	c.update(nf, mI, mQ, sII/nf-mI*mI, sQQ/nf-mQ*mQ, sIQ/nf-mI*mQ)
+	return n
+}
+
+// cu8Scale is the step of an offset-binary byte: x = u·cu8Scale − 1.
+const cu8Scale = 1 / 127.5
+
+// ProcessCU8 converts interleaved offset-binary 8-bit I,Q (RTL-SDR) into dst
+// and corrects it in the same pass, returning min(len(dst), len(src)/2): the
+// offset and the imbalance are an affine map of the bytes, folded into the
+// conversion (simd.CU8Affine), and the statistics come from the exact byte
+// moments it returns. Same result as ConvertCU8 then Process, within float32
+// rounding, for about the cost of the conversion alone. Disabled, or before
+// the first block seeded the estimates, it is exactly ConvertCU8 then
+// Process.
+func (c *IQCorrector) ProcessCU8(dst []complex64, src []byte) int {
+	n := min(len(dst), len(src)/2)
+	if n == 0 {
+		return 0
+	}
+	k, ok := c.CU8Map()
+	if !ok {
+		ConvertCU8(dst[:n], src)
+		return c.Process(dst[:n], dst[:n])
+	}
+	c.ObserveCU8(simd.CU8Affine(dst[:n], src[:2*n], k), n)
+	return n
+}
+
+// CU8Map returns the affine map of the bytes that ProcessCU8 applies, in the
+// form of simd.CU8Affine, for a caller that converts elsewhere (a filter bank
+// converting straight into its own layout); it must then pass the byte
+// moments of the block to ObserveCU8. ok is false when the corrector is
+// disabled or not seeded yet: convert plainly and call Process instead.
+func (c *IQCorrector) CU8Map() (k [5]float32, ok bool) {
+	if !c.enabled || !c.primedDC || !c.primedIQ {
+		return k, false
+	}
+	// re = x_I − dcI, im = g·(x_Q − dcQ) + h·(x_I − dcI), x = u·s − 1.
+	s := cu8Scale
+	g, h := float64(c.g), float64(c.h)
+	return [5]float32{
+		float32(s), float32(-1 - c.dcI),
+		float32(g * s), float32(h * s), float32(-g*(1+c.dcQ) - h*(1+c.dcI)),
+	}, true
+}
+
+// ObserveCU8 folds the byte moments of n samples converted with CU8Map
+// ([Σu_I, Σu_Q, Σu_I², Σu_Q², Σu_I·u_Q], as simd.CU8Affine returns them)
+// into the estimates.
+func (c *IQCorrector) ObserveCU8(m [5]float64, n int) {
+	if n <= 0 {
+		return
+	}
+	s, nf := cu8Scale, float64(n)
+	uI, uQ := m[0]/nf, m[1]/nf
+	c.update(nf, s*uI-1-c.dcI, s*uQ-1-c.dcQ,
+		s*s*(m[2]/nf-uI*uI), s*s*(m[3]/nf-uQ*uQ), s*s*(m[4]/nf-uI*uQ))
+}
+
+// update folds one block of nf samples into the estimates: the block's mean
+// offset from the current DC estimate (mI, mQ) and its covariances.
+func (c *IQCorrector) update(nf, mI, mQ, vII, vQQ, vIQ float64) {
 	bdc := 1 - math.Exp(-nf/(c.dcTau*c.sampleRate))
 	biq := 1 - math.Exp(-nf/(c.iqTau*c.sampleRate))
 	c.dcI += bdc * mI
 	c.dcQ += bdc * mQ
-	c.pII += biq * (sII/nf - mI*mI - c.pII)
-	c.pQQ += biq * (sQQ/nf - mQ*mQ - c.pQQ)
-	c.pIQ += biq * (sIQ/nf - mI*mQ - c.pIQ)
+	c.pII += biq * (vII - c.pII)
+	c.pQQ += biq * (vQQ - c.pQQ)
+	c.pIQ += biq * (vIQ - c.pIQ)
 	c.coefficients()
-	return n
 }
 
 // seed sets the unprimed estimates straight from the block.

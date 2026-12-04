@@ -1,6 +1,9 @@
 package driver
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Sink receives sample blocks from a running device. Push must never block:
 // a slow consumer is the consumer's problem, the driver then drops the block
@@ -91,6 +94,14 @@ type Device interface {
 	Start(ctx context.Context, sink Sink) error
 	// Close stops the stream, waits for the producer goroutine and frees the device.
 	Close() error
+}
+
+// BlockSizer is implemented by devices whose block length can be chosen
+// before Start. Longer blocks cost less per second (fewer callbacks and
+// hand-offs); shorter ones lose less after a retune (the block that spans it
+// is discarded) and add less latency. A running stream keeps its blocks.
+type BlockSizer interface {
+	SetBlockDuration(d time.Duration)
 }
 
 // BiasTeeReader is implemented by devices that can read the antenna feed

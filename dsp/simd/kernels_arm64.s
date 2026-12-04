@@ -634,6 +634,30 @@ loop:
 done:
 	RET
 
+// func mulAccNEON(dst, a, b *complex64, n int): dst += a·b, fused.
+TEXT ·mulAccNEON(SB), NOSPLIT, $0-32
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	MOVD R0, R4 // reads dst; R0 writes it
+	CBZ  R3, done
+
+loop:
+	VLD2.P 32(R1), [V0.S4, V1.S4]
+	VLD2.P 32(R2), [V2.S4, V3.S4]
+	VLD2.P 32(R4), [V4.S4, V5.S4]
+	FMLA4S(4, 0, 2)    // + ar·br
+	FMLA4S(5, 0, 3)    // + ar·bi
+	FMLS4S(4, 1, 3)    // − ai·bi
+	FMLA4S(5, 1, 2)    // + ai·br
+	VST2.P [V4.S4, V5.S4], 32(R0)
+	SUBS   $4, R3, R3
+	BNE    loop
+
+done:
+	RET
+
 // ------------------------------------------------------------------ Power, Magnitude
 // Same float32 operations as the generic code (no FMA): re², im², sum.
 
@@ -741,6 +765,157 @@ reduce:
 	FMOVS F17, im+28(FP)
 	RET
 
+// func dotRRNEON(taps, x *float32, n int) float32
+// n a multiple of 4, at least 4.
+TEXT ·dotRRNEON(SB), NOSPLIT, $0-28
+	MOVD taps+0(FP), R0
+	MOVD x+8(FP), R1
+	MOVD n+16(FP), R2
+	VEOR V16.B16, V16.B16, V16.B16
+	VEOR V17.B16, V17.B16, V17.B16
+	VEOR V18.B16, V18.B16, V18.B16
+	VEOR V19.B16, V19.B16, V19.B16
+	CMP  $16, R2
+	BLT  rrtail
+
+rrloop:
+	VLD1.P 64(R0), [V0.S4, V1.S4, V2.S4, V3.S4]
+	VLD1.P 64(R1), [V4.S4, V5.S4, V6.S4, V7.S4]
+	FMLA4S(16, 0, 4)
+	FMLA4S(17, 1, 5)
+	FMLA4S(18, 2, 6)
+	FMLA4S(19, 3, 7)
+	SUB  $16, R2, R2
+	CMP  $16, R2
+	BGE  rrloop
+
+rrtail:
+	CBZ R2, rrreduce
+
+rrtail4:
+	VLD1.P 16(R0), [V0.S4]
+	VLD1.P 16(R1), [V4.S4]
+	FMLA4S(16, 0, 4)
+	SUBS   $4, R2, R2
+	BNE    rrtail4
+
+rrreduce:
+	FADD4S(16, 16, 17)
+	FADD4S(18, 18, 19)
+	FADD4S(16, 16, 18)
+	FADDP4S(16, 16, 16) // s01 s23 s01 s23
+	FADDP2S(16, 16)     // s0123
+	FMOVS F16, ret+24(FP)
+	RET
+
+// func firRRStepNEON(dst, taps, x *float32, n, w, step int)
+// n ≥ 1; w a multiple of 4, ≥ 4; step ≥ 1. Each output: the sums of
+// dotRRNEON in the same order.
+TEXT ·firRRStepNEON(SB), NOSPLIT, $0-48
+	MOVD dst+0(FP), R0
+	MOVD taps+8(FP), R1
+	MOVD x+16(FP), R2
+	MOVD n+24(FP), R3
+	MOVD w+32(FP), R4
+	MOVD step+40(FP), R5
+	LSL  $2, R5, R5
+
+stouter:
+	MOVD R1, R6
+	MOVD R2, R7
+	MOVD R4, R8
+	VEOR V16.B16, V16.B16, V16.B16
+	VEOR V17.B16, V17.B16, V17.B16
+	VEOR V18.B16, V18.B16, V18.B16
+	VEOR V19.B16, V19.B16, V19.B16
+	CMP  $16, R8
+	BLT  sttail
+
+stloop:
+	VLD1.P 64(R6), [V0.S4, V1.S4, V2.S4, V3.S4]
+	VLD1.P 64(R7), [V4.S4, V5.S4, V6.S4, V7.S4]
+	FMLA4S(16, 0, 4)
+	FMLA4S(17, 1, 5)
+	FMLA4S(18, 2, 6)
+	FMLA4S(19, 3, 7)
+	SUB  $16, R8, R8
+	CMP  $16, R8
+	BGE  stloop
+
+sttail:
+	CBZ R8, streduce
+
+sttail4:
+	VLD1.P 16(R6), [V0.S4]
+	VLD1.P 16(R7), [V4.S4]
+	FMLA4S(16, 0, 4)
+	SUBS   $4, R8, R8
+	BNE    sttail4
+
+streduce:
+	FADD4S(16, 16, 17)
+	FADD4S(18, 18, 19)
+	FADD4S(16, 16, 18)
+	FADDP4S(16, 16, 16)
+	FADDP2S(16, 16)
+	FMOVS F16, (R0)
+	ADD   $4, R0, R0
+	ADD   R5, R2, R2
+	SUBS  $1, R3, R3
+	BNE   stouter
+	RET
+
+// func nlms16NEON(w *[16]float32, line, x, y *float32, n int, k *[4]float32)
+// n ≥ 1; k = [mu, 16, eps, 0]. w lives in V0-V3 for the whole call; the
+// window u = line[i:i+16] in V4-V7.
+TEXT ·nlms16NEON(SB), NOSPLIT, $0-48
+	MOVD w+0(FP), R0
+	MOVD line+8(FP), R1
+	MOVD x+16(FP), R2
+	MOVD y+24(FP), R3
+	MOVD n+32(FP), R4
+	MOVD k+40(FP), R5
+	VLD1 (R0), [V0.S4, V1.S4, V2.S4, V3.S4]
+	FMOVS 0(R5), F24 // mu
+	FMOVS 4(R5), F25 // 16
+	FMOVS 8(R5), F26 // eps
+
+nlloop:
+	VLD1 (R1), [V4.S4, V5.S4, V6.S4, V7.S4]
+	ADD  $4, R1, R1
+	FMUL4S(16, 0, 4)
+	FMUL4S(17, 1, 5)
+	FMUL4S(18, 4, 4)
+	FMUL4S(19, 5, 5)
+	FMLA4S(16, 2, 6)
+	FMLA4S(17, 3, 7)
+	FMLA4S(18, 6, 6)
+	FMLA4S(19, 7, 7)
+	FADD4S(16, 16, 17)
+	FADD4S(18, 18, 19)
+	FADDP4S(16, 16, 18) // y01 y23 e01 e23
+	FADDP4S(16, 16, 16) // y en y en
+	FMOVS (R2), F20     // v
+	ADD   $4, R2, R2
+	VDUP  V16.S[1], V17.S4
+	FMOVS F16, (R3)
+	ADD   $4, R3, R3
+	FSUBS F16, F20, F21 // e = v - y
+	FMULS F20, F20, F22 // v*v
+	FMULS F25, F22, F22 // 16*v*v
+	FADDS F22, F17, F22 // en + 16*v*v
+	FADDS F26, F22, F22 // + eps
+	FMULS F24, F21, F21 // mu*e
+	FDIVS F22, F21, F23 // g
+	FMLAE(0, 4, 23, 0)
+	FMLAE(1, 5, 23, 0)
+	FMLAE(2, 6, 23, 0)
+	FMLAE(3, 7, 23, 0)
+	SUBS  $1, R4, R4
+	BNE   nlloop
+	VST1  [V0.S4, V1.S4, V2.S4, V3.S4], (R0)
+	RET
+
 // ------------------------------------------------------------------ CU8, CS16
 
 // 127.5f and 1/127.5f.
@@ -821,4 +996,840 @@ loop:
 	BNE    loop
 
 done:
+	RET
+
+// func cu8AffineNEON(dst *complex64, src *byte, n int, k *[8]float32, acc *[20]float32)
+// Sixteen samples per step: VLD2 splits the bytes into I and Q, widen u8 → u32,
+// convert (exact), moments by lane (exact integers, see the Go declaration),
+// then re = bI + aI·u_I, im = bQ + aQ·u_Q + cI·u_I and VST2 interleaves them.
+// V30 = [aI bI aQ cI], V24/V25 = bI/bQ in every lane, V20–V23, V26 = moments.
+TEXT ·cu8AffineNEON(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD src+8(FP), R1
+	MOVD n+16(FP), R2
+	MOVD k+24(FP), R3
+	MOVD acc+32(FP), R4
+	VLD1 (R3), [V30.S4, V31.S4]
+	VDUP V30.S[1], V24.S4
+	VDUP V31.S[0], V25.S4
+	VEOR V20.B16, V20.B16, V20.B16
+	VEOR V21.B16, V21.B16, V21.B16
+	VEOR V22.B16, V22.B16, V22.B16
+	VEOR V23.B16, V23.B16, V23.B16
+	VEOR V26.B16, V26.B16, V26.B16
+	CBZ  R2, affdone
+
+affloop:
+	VLD2.P 32(R1), [V0.B16, V1.B16]
+	VUXTL  V0.B8, V2.H8
+	VUXTL2 V0.B16, V3.H8
+	VUXTL  V2.H4, V4.S4
+	VUXTL2 V2.H8, V5.S4
+	VUXTL  V3.H4, V6.S4
+	VUXTL2 V3.H8, V7.S4
+	VUXTL  V1.B8, V2.H8
+	VUXTL2 V1.B16, V3.H8
+	VUXTL  V2.H4, V8.S4
+	VUXTL2 V2.H8, V9.S4
+	VUXTL  V3.H4, V10.S4
+	VUXTL2 V3.H8, V11.S4
+	UCVTF4S(4, 4)
+	UCVTF4S(5, 5)
+	UCVTF4S(6, 6)
+	UCVTF4S(7, 7)
+	UCVTF4S(8, 8)
+	UCVTF4S(9, 9)
+	UCVTF4S(10, 10)
+	UCVTF4S(11, 11)
+	FADD4S(20, 20, 4)
+	FADD4S(21, 21, 8)
+	FMLA4S(22, 4, 4)
+	FMLA4S(23, 8, 8)
+	FMLA4S(26, 4, 8)
+	FADD4S(20, 20, 5)
+	FADD4S(21, 21, 9)
+	FMLA4S(22, 5, 5)
+	FMLA4S(23, 9, 9)
+	FMLA4S(26, 5, 9)
+	FADD4S(20, 20, 6)
+	FADD4S(21, 21, 10)
+	FMLA4S(22, 6, 6)
+	FMLA4S(23, 10, 10)
+	FMLA4S(26, 6, 10)
+	FADD4S(20, 20, 7)
+	FADD4S(21, 21, 11)
+	FMLA4S(22, 7, 7)
+	FMLA4S(23, 11, 11)
+	FMLA4S(26, 7, 11)
+	VORR V24.B16, V24.B16, V12.B16
+	VORR V25.B16, V25.B16, V13.B16
+	VORR V24.B16, V24.B16, V14.B16
+	VORR V25.B16, V25.B16, V15.B16
+	VORR V24.B16, V24.B16, V16.B16
+	VORR V25.B16, V25.B16, V17.B16
+	VORR V24.B16, V24.B16, V18.B16
+	VORR V25.B16, V25.B16, V19.B16
+	FMLAE(12, 4, 30, 0)  // re = bI + aI·u_I
+	FMLAE(13, 8, 30, 2)  // im = bQ + aQ·u_Q
+	FMLAE(14, 5, 30, 0)
+	FMLAE(15, 9, 30, 2)
+	FMLAE(16, 6, 30, 0)
+	FMLAE(17, 10, 30, 2)
+	FMLAE(18, 7, 30, 0)
+	FMLAE(19, 11, 30, 2)
+	FMLAE(13, 4, 30, 3)  // im += cI·u_I
+	FMLAE(15, 5, 30, 3)
+	FMLAE(17, 6, 30, 3)
+	FMLAE(19, 7, 30, 3)
+	VST2.P [V12.S4, V13.S4], 32(R0)
+	VST2.P [V14.S4, V15.S4], 32(R0)
+	VST2.P [V16.S4, V17.S4], 32(R0)
+	VST2.P [V18.S4, V19.S4], 32(R0)
+	SUBS   $16, R2, R2
+	BNE    affloop
+
+affdone:
+	VST1.P [V20.S4, V21.S4, V22.S4, V23.S4], 64(R4)
+	VST1   [V26.S4], (R4)
+	RET
+
+// func firRCNEON(dst *complex64, taps *float32, x *complex64, n, w int)
+// Eight outputs per outer pass: for each tap t_k (replicated by VLD1R into
+// all four lanes) the interleaved samples x[j+k..j+k+7] (one four-register
+// VLD1, re and im alike: the taps are real) times t_k into four accumulators;
+// even and odd taps feed separate sets (V16–V19, V20–V23) so the multiply-adds
+// of consecutive taps do not wait on each other. dst[j] = Σ_k t_k·x[j+k].
+// fmla/fadd Vd.2S, Vn.2S, Vm.2S: one complex sample (firRC1NEON).
+#define FMLA2S(d, n, m) WORD $(0x0E20CC00 | ((m)<<16) | ((n)<<5) | (d))
+#define FADD2S(d, n, m) WORD $(0x0E20D400 | ((m)<<16) | ((n)<<5) | (d))
+
+// firRC1NEON computes n outputs one at a time with exactly the operations a
+// lane pair of firRCNEON applies (even taps then a last odd tap into one
+// fused sum, odd taps into another, added at the end), so an output is the
+// same bits whichever kernel computed it.
+TEXT ·firRC1NEON(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD taps+8(FP), R2
+	MOVD x+16(FP), R1
+	MOVD n+24(FP), R3
+	MOVD w+32(FP), R4
+	CBZ  R3, fir1done
+	LSR  $1, R4, R9
+	AND  $1, R4, R10
+
+fir1outer:
+	VEOR V16.B16, V16.B16, V16.B16
+	VEOR V20.B16, V20.B16, V20.B16
+	MOVD R1, R5
+	MOVD R2, R6
+	MOVD R9, R7
+	CBZ  R7, fir1odd
+
+fir1pair:
+	VLD1R.P 4(R6), [V8.S4]
+	VLD1R.P 4(R6), [V9.S4]
+	VLD1.P  8(R5), [V0.S2]
+	VLD1.P  8(R5), [V1.S2]
+	FMLA2S(16, 0, 8)
+	FMLA2S(20, 1, 9)
+	SUBS    $1, R7, R7
+	BNE     fir1pair
+
+fir1odd:
+	CBZ    R10, fir1store
+	VLD1R  (R6), [V8.S4]
+	VLD1   (R5), [V0.S2]
+	FMLA2S(16, 0, 8)
+
+fir1store:
+	FADD2S(16, 16, 20)
+	VST1.P [V16.S2], 8(R0)
+	ADD    $8, R1, R1
+	SUBS   $1, R3, R3
+	BNE    fir1outer
+
+fir1done:
+	RET
+
+// FIRPAIR: one tap pair on eight outputs: even tap V8 times the even window
+// (e0..e3 = x[j+k..j+k+7]) into V16..V19, odd tap V9 times the odd window
+// (o0..o3 = x[j+k+1..j+k+8]) into V20..V23. e3/o3 last: they may be the
+// registers just loaded.
+#define FIRPAIR(e0, e1, e2, e3, o0, o1, o2, o3) \
+	FMLA4S(16, e0, 8) \
+	FMLA4S(20, o0, 9) \
+	FMLA4S(17, e1, 8) \
+	FMLA4S(21, o1, 9) \
+	FMLA4S(18, e2, 8) \
+	FMLA4S(22, o2, 9) \
+	FMLA4S(19, e3, 8) \
+	FMLA4S(23, o3, 9)
+
+// FIRNEXT loads the next tap pair and the one new register of each sliding
+// window (the even window moves by two samples per pair: one register).
+#define FIRNEXT(ve, vo) \
+	VLD1.P 16(R5), [ve.S4] \
+	VLD1.P 16(R11), [vo.S4] \
+	VLD1R.P 4(R6), [V8.S4] \
+	VLD1R.P 4(R6), [V9.S4]
+
+// firRCNEON: eight outputs at a time. The windows of x slide along the taps:
+// after the first pair each pair loads one register per window instead of
+// the whole eight samples (the loads, not the multiplies, bounded the old
+// form on a Cortex-A53). Each accumulator gets its taps in the same order
+// as before (even taps then a last odd tap into V16..V19, odd taps into
+// V20..V23, summed at the end).
+TEXT ·firRCNEON(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD taps+8(FP), R2
+	MOVD x+16(FP), R1
+	MOVD n+24(FP), R3
+	MOVD w+32(FP), R4
+	CBZ  R3, firdone
+	LSR  $1, R4, R9          // tap pairs
+	AND  $1, R4, R10         // one more tap when w is odd
+
+firouter:
+	VEOR V16.B16, V16.B16, V16.B16
+	VEOR V17.B16, V17.B16, V17.B16
+	VEOR V18.B16, V18.B16, V18.B16
+	VEOR V19.B16, V19.B16, V19.B16
+	VEOR V20.B16, V20.B16, V20.B16
+	VEOR V21.B16, V21.B16, V21.B16
+	VEOR V22.B16, V22.B16, V22.B16
+	VEOR V23.B16, V23.B16, V23.B16
+	MOVD R2, R6              // t_k
+	CBZ  R9, firodd
+	VLD1 (R1), [V0.S4, V1.S4, V2.S4, V3.S4] // even window x[j..j+7]
+	ADD  $8, R1, R11
+	VLD1 (R11), [V4.S4, V5.S4, V6.S4, V7.S4] // odd window x[j+1..j+8]
+	ADD  $64, R1, R5         // next even register: x[j+8]
+	ADD  $64, R11, R11       // next odd register: x[j+9]
+	VLD1R.P 4(R6), [V8.S4]
+	VLD1R.P 4(R6), [V9.S4]
+	FIRPAIR(0, 1, 2, 3, 4, 5, 6, 7)
+	SUB  $1, R9, R7
+
+firpairs:
+	CBZ  R7, firodd
+	FIRNEXT(V0, V4)
+	FIRPAIR(1, 2, 3, 0, 5, 6, 7, 4)
+	SUBS $1, R7, R7
+	BEQ  firodd
+	FIRNEXT(V1, V5)
+	FIRPAIR(2, 3, 0, 1, 6, 7, 4, 5)
+	SUBS $1, R7, R7
+	BEQ  firodd
+	FIRNEXT(V2, V6)
+	FIRPAIR(3, 0, 1, 2, 7, 4, 5, 6)
+	SUBS $1, R7, R7
+	BEQ  firodd
+	FIRNEXT(V3, V7)
+	FIRPAIR(0, 1, 2, 3, 4, 5, 6, 7)
+	SUB  $1, R7, R7
+	B    firpairs
+
+firodd:
+	CBZ    R10, firstore
+	ADD    R9<<4, R1, R12    // x[j+w−1]: two samples per pair
+	VLD1R  (R6), [V8.S4]
+	VLD1   (R12), [V24.S4, V25.S4, V26.S4, V27.S4]
+	FMLA4S(16, 24, 8)
+	FMLA4S(17, 25, 8)
+	FMLA4S(18, 26, 8)
+	FMLA4S(19, 27, 8)
+
+firstore:
+	FADD4S(16, 16, 20)
+	FADD4S(17, 17, 21)
+	FADD4S(18, 18, 22)
+	FADD4S(19, 19, 23)
+	VST1.P [V16.S4, V17.S4, V18.S4, V19.S4], 64(R0)
+	ADD    $64, R1, R1
+	SUBS   $8, R3, R3
+	BNE    firouter
+
+firdone:
+	RET
+
+// HSTEP: (br, bi) = (br, bi) + (ar, ai)·(wr, wi), the loaded column plus the
+// accumulator times w, four bins (re and im deinterleaved).
+#define HSTEP(br, bi, ar, ai, wr, wi) \
+	FMLA4S(br, ar, wr) \
+	FMLS4S(br, ai, wi) \
+	FMLA4S(bi, ar, wi) \
+	FMLA4S(bi, ai, wr)
+
+// func hornerNEON(dst, z *complex64, n, stride, cols int, w, h *complex64)
+// Eight bins per pass, two groups of four (independent chains). The
+// accumulator starts as the last column and alternates between two register
+// sets, A (V16–V19) and B (V0–V3): each step loads the next column into the
+// free set and adds the other one times w into it. cols−1 steps: (cols−2)/2
+// pairs and a last step into B, then × h. Each column read is a new cache
+// line in another 8 KiB stripe — more streams than the hardware prefetcher
+// follows — so every load also prefetches its line two passes ahead.
+TEXT ·hornerNEON(SB), NOSPLIT, $0-56
+	MOVD dst+0(FP), R0
+	MOVD z+8(FP), R1
+	MOVD n+16(FP), R2
+	MOVD stride+24(FP), R3
+	MOVD cols+32(FP), R4
+	MOVD w+40(FP), R5
+	MOVD h+48(FP), R6
+	CBZ  R2, hdone
+	LSL  $3, R3, R3          // stride in bytes
+	SUB  $1, R4, R7
+	MUL  R3, R7, R7          // offset of the last column
+	SUB  $2, R4, R8
+	LSR  $1, R8, R8          // step pairs
+
+hloop:
+	VLD2.P 32(R5), [V20.S4, V21.S4]
+	VLD2.P 32(R5), [V22.S4, V23.S4]
+	ADD    R7, R1, R9
+	ADD    $32, R9, R10
+	VLD2   (R9), [V16.S4, V17.S4]
+	VLD2   (R10), [V18.S4, V19.S4]
+	PRFM   128(R9), PLDL1KEEP
+	MOVD   R8, R11
+	CBZ    R11, hlast
+
+hpair:
+	SUB    R3, R9, R9
+	ADD    $32, R9, R10
+	VLD2   (R9), [V0.S4, V1.S4]
+	VLD2   (R10), [V2.S4, V3.S4]
+	PRFM   128(R9), PLDL1KEEP
+	HSTEP(0, 1, 16, 17, 20, 21)
+	HSTEP(2, 3, 18, 19, 22, 23)
+	SUB    R3, R9, R9
+	ADD    $32, R9, R10
+	VLD2   (R9), [V16.S4, V17.S4]
+	VLD2   (R10), [V18.S4, V19.S4]
+	PRFM   128(R9), PLDL1KEEP
+	HSTEP(16, 17, 0, 1, 20, 21)
+	HSTEP(18, 19, 2, 3, 22, 23)
+	SUBS   $1, R11, R11
+	BNE    hpair
+
+hlast:
+	SUB    R3, R9, R9
+	ADD    $32, R9, R10
+	VLD2   (R9), [V0.S4, V1.S4]
+	VLD2   (R10), [V2.S4, V3.S4]
+	PRFM   128(R9), PLDL1KEEP
+	HSTEP(0, 1, 16, 17, 20, 21)
+	HSTEP(2, 3, 18, 19, 22, 23)
+	VLD2.P 32(R6), [V4.S4, V5.S4]
+	VLD2.P 32(R6), [V6.S4, V7.S4]
+	FMUL4S(24, 0, 4)
+	FMLS4S(24, 1, 5)
+	FMUL4S(25, 0, 5)
+	FMLA4S(25, 1, 4)
+	FMUL4S(26, 2, 6)
+	FMLS4S(26, 3, 7)
+	FMUL4S(27, 2, 7)
+	FMLA4S(27, 3, 6)
+	VST2.P [V24.S4, V25.S4], 32(R0)
+	VST2.P [V26.S4, V27.S4], 32(R0)
+	ADD    $64, R1, R1
+	SUBS   $8, R2, R2
+	BNE    hloop
+
+hdone:
+	RET
+
+// ---------------------------------------------- Converted into columns, Horner by 16
+// (cu8AffineColsNEON, hornerNEON2.)
+// ZIP1 Vd.16B, Vn.16B, Vm.16B   (d = n0,m0,n1,m1,...,n7,m7)
+#define ZIP1_16B(d, n, m) WORD $(0x4E003800 | ((m)<<16) | ((n)<<5) | (d))
+// ZIP2 Vd.16B, Vn.16B, Vm.16B   (d = n8,m8,...,n15,m15)
+#define ZIP2_16B(d, n, m) WORD $(0x4E007800 | ((m)<<16) | ((n)<<5) | (d))
+// UMULL Vd.8H, Vn.8B, Vm.8B     (low 8 bytes, u8*u8 -> u16)
+#define UMULL_8H(d, n, m) WORD $(0x2E20C000 | ((m)<<16) | ((n)<<5) | (d))
+// UMULL2 Vd.8H, Vn.16B, Vm.16B  (high 8 bytes)
+#define UMULL2_8H(d, n, m) WORD $(0x6E20C000 | ((m)<<16) | ((n)<<5) | (d))
+// UADALP Vd.8H, Vn.16B          (d.u16[j] += n.u8[2j] + n.u8[2j+1])
+#define UADALP_8H(d, n) WORD $(0x6E206800 | ((n)<<5) | (d))
+// UADALP Vd.4S, Vn.8H           (d.u32[j] += n.u16[2j] + n.u16[2j+1])
+#define UADALP_4S(d, n) WORD $(0x6E606800 | ((n)<<5) | (d))
+// UXTL Vd.8H, Vn.8B  /  UXTL2 Vd.8H, Vn.16B   (USHLL/USHLL2 #0)
+#define UXTL_8H(d, n) WORD $(0x2F08A400 | ((n)<<5) | (d))
+#define UXTL2_8H(d, n) WORD $(0x6F08A400 | ((n)<<5) | (d))
+// UXTL Vd.4S, Vn.4H  /  UXTL2 Vd.4S, Vn.8H
+#define UXTL_4S(d, n) WORD $(0x2F10A400 | ((n)<<5) | (d))
+#define UXTL2_4S(d, n) WORD $(0x6F10A400 | ((n)<<5) | (d))
+// MOV Vd.16B, Vn.16B            (ORR Vd.16B, Vn.16B, Vn.16B)
+#define MOV_16B(d, n) WORD $(0x4EA01C00 | ((n)<<16) | ((n)<<5) | (d))
+// ADD Vd.4S, Vn.4S, Vm.4S       (integer)
+#define ADDI_4S(d, n, m) WORD $(0x4EA08400 | ((m)<<16) | ((n)<<5) | (d))
+
+// One group of 4 columns x 4 rows. ti/tq = registers holding the 16 I / 16 Q
+// bytes already transposed (bytes 4c..4c+3 = rows 0..3 of column c of the group).
+// Integer moments into V20 (sum I, u16 lanes), V21 (sum Q, u16), V22 (I*I, u32),
+// V23 (Q*Q, u32), V26 (I*Q, u32). Results: column c -> re/im in
+// (V16,V17) (V18,V19) (V27,V28) (V29,V31), lanes = rows.
+// Constants: V30 = [aI,bI,aQ,cI], V24 = dup bI, V25 = dup bQ.
+#define CU8GRP(ti, tq) \
+	UMULL_8H(16, ti, ti) \
+	UMULL2_8H(17, ti, ti) \
+	UMULL_8H(18, tq, tq) \
+	UMULL2_8H(19, tq, tq) \
+	UMULL_8H(27, ti, tq) \
+	UMULL2_8H(28, ti, tq) \
+	UADALP_8H(20, ti) \
+	UADALP_8H(21, tq) \
+	UXTL_8H(8, ti) \
+	UXTL2_8H(10, ti) \
+	UXTL_8H(12, tq) \
+	UXTL2_8H(14, tq) \
+	UADALP_4S(22, 16) \
+	UADALP_4S(23, 18) \
+	UADALP_4S(26, 27) \
+	UXTL2_4S(9, 8) \
+	UXTL_4S(8, 8) \
+	UXTL2_4S(11, 10) \
+	UXTL_4S(10, 10) \
+	UADALP_4S(22, 17) \
+	UADALP_4S(23, 19) \
+	UADALP_4S(26, 28) \
+	UXTL2_4S(13, 12) \
+	UXTL_4S(12, 12) \
+	UXTL2_4S(15, 14) \
+	UXTL_4S(14, 14) \
+	UCVTF4S(8, 8) \
+	UCVTF4S(12, 12) \
+	UCVTF4S(9, 9) \
+	UCVTF4S(13, 13) \
+	UCVTF4S(10, 10) \
+	UCVTF4S(14, 14) \
+	UCVTF4S(11, 11) \
+	UCVTF4S(15, 15) \
+	MOV_16B(16, 24) \
+	MOV_16B(17, 25) \
+	MOV_16B(18, 24) \
+	MOV_16B(19, 25) \
+	MOV_16B(27, 24) \
+	MOV_16B(28, 25) \
+	FMLAE(16, 8, 30, 0) \
+	FMLAE(17, 12, 30, 2) \
+	FMLAE(18, 9, 30, 0) \
+	FMLAE(19, 13, 30, 2) \
+	MOV_16B(12, 24) \
+	MOV_16B(13, 25) \
+	FMLAE(27, 10, 30, 0) \
+	FMLAE(28, 14, 30, 2) \
+	FMLAE(12, 11, 30, 0) \
+	FMLAE(13, 15, 30, 2) \
+	FMLAE(17, 8, 30, 3) \
+	FMLAE(19, 9, 30, 3) \
+	FMLAE(28, 10, 30, 3) \
+	FMLAE(13, 11, 30, 3)
+
+// func cu8AffineColsNEON(cols *complex64, src *byte, quads, stride int, k *[8]float32, acc *[20]float32)
+// Requires 1 <= quads <= 16 (0 is tolerated: only acc is written, as zeros).
+TEXT ·cu8AffineColsNEON(SB), NOSPLIT, $0-48
+	MOVD cols+0(FP), R0
+	MOVD src+8(FP), R1
+	MOVD quads+16(FP), R2
+	MOVD stride+24(FP), R3
+	MOVD k+32(FP), R5
+	MOVD acc+40(FP), R4
+	VLD1 (R5), [V30.S4, V31.S4]
+	VDUP V30.S[1], V24.S4
+	VDUP V31.S[0], V25.S4
+	VEOR V20.B16, V20.B16, V20.B16
+	VEOR V21.B16, V21.B16, V21.B16
+	VEOR V22.B16, V22.B16, V22.B16
+	VEOR V23.B16, V23.B16, V23.B16
+	VEOR V26.B16, V26.B16, V26.B16
+	LSL  $3, R3, R3
+	CBZ  R2, cu8cdone
+
+cu8cloop:
+	// four rows of 16 samples: I in V0,V2,V4,V6 ; Q in V1,V3,V5,V7
+	VLD2.P 32(R1), [V0.B16, V1.B16]
+	VLD2.P 32(R1), [V2.B16, V3.B16]
+	VLD2.P 32(R1), [V4.B16, V5.B16]
+	VLD2.P 32(R1), [V6.B16, V7.B16]
+	PRFM 128(R1), PLDL1KEEP
+	PRFM 192(R1), PLDL1KEEP
+	// byte-domain 4x16 transpose: afterwards V0,V2,V4,V6 (I) and V1,V3,V5,V7 (Q)
+	// hold columns 0-3, 4-7, 8-11, 12-15, each as 4 bytes = rows 0..3.
+	ZIP1_16B(8, 0, 4)
+	ZIP2_16B(9, 0, 4)
+	ZIP1_16B(10, 2, 6)
+	ZIP2_16B(11, 2, 6)
+	ZIP1_16B(12, 1, 5)
+	ZIP2_16B(13, 1, 5)
+	ZIP1_16B(14, 3, 7)
+	ZIP2_16B(15, 3, 7)
+	ZIP1_16B(0, 8, 10)
+	ZIP2_16B(2, 8, 10)
+	ZIP1_16B(4, 9, 11)
+	ZIP2_16B(6, 9, 11)
+	ZIP1_16B(1, 12, 14)
+	ZIP2_16B(3, 12, 14)
+	ZIP1_16B(5, 13, 15)
+	ZIP2_16B(7, 13, 15)
+	MOVD R0, R9
+
+	CU8GRP(0, 1)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+
+	CU8GRP(2, 3)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+
+	CU8GRP(4, 5)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+
+	CU8GRP(6, 7)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+
+	ADD  $32, R0, R0
+	SUBS $1, R2, R2
+	BNE  cu8cloop
+
+cu8cdone:
+	// u16 sums -> u32 lanes, then everything to float32 (all values < 2^24: exact)
+	UXTL_4S(0, 20)
+	UXTL2_4S(1, 20)
+	UXTL_4S(2, 21)
+	UXTL2_4S(3, 21)
+	ADDI_4S(0, 0, 1)
+	ADDI_4S(1, 2, 3)
+	UCVTF4S(0, 0)
+	UCVTF4S(1, 1)
+	UCVTF4S(2, 22)
+	UCVTF4S(3, 23)
+	UCVTF4S(4, 26)
+	VST1.P [V0.S4, V1.S4, V2.S4, V3.S4], 64(R4)
+	VST1 [V4.S4], (R4)
+	RET
+
+// Horner step, 16 bins (4 groups of 4). Target set base b, source set base a
+// (re = base+2g, im = base+2g+1), w in V16..V23 (re = 16+2g, im = 17+2g).
+// Front half: the two products that use the source real part.
+#define HN2FRONT(b, a) \
+	FMLA4S((b)+0, (a)+0, 16) \
+	FMLA4S((b)+2, (a)+2, 18) \
+	FMLA4S((b)+4, (a)+4, 20) \
+	FMLA4S((b)+6, (a)+6, 22) \
+	FMLA4S((b)+1, (a)+0, 17) \
+	FMLA4S((b)+3, (a)+2, 19) \
+	FMLA4S((b)+5, (a)+4, 21) \
+	FMLA4S((b)+7, (a)+6, 23)
+
+// Back half for one group: the two products that use the source imaginary part.
+#define HN2BACK(br, bi, ai, wr, wi) \
+	FMLS4S(br, ai, wi) \
+	FMLA4S(bi, ai, wr)
+
+// func hornerNEON2(dst, z *complex64, n, stride, cols int, w, h *complex64)
+// n must be a multiple of 16; cols even and >= 2.
+TEXT ·hornerNEON2(SB), NOSPLIT, $0-56
+	MOVD dst+0(FP), R0
+	MOVD z+8(FP), R1
+	MOVD n+16(FP), R2
+	MOVD stride+24(FP), R3
+	MOVD cols+32(FP), R4
+	MOVD w+40(FP), R5
+	MOVD h+48(FP), R6
+	CBZ  R2, hn2done
+	LSL  $3, R3, R3
+	SUB  $1, R4, R7
+	MUL  R3, R7, R7              // byte offset of the last column
+	SUB  $2, R4, R8
+	LSR  $1, R8, R8              // (cols-2)/2 double steps
+	ADD  $96, R3, R12            // column step back, undoing three post-increments
+
+hn2loop:
+	// w -> V16..V23, h -> V24..V31 (loaded early: no load-use stall at the end)
+	VLD2.P 32(R5), [V16.S4, V17.S4]
+	VLD2.P 32(R5), [V18.S4, V19.S4]
+	VLD2.P 32(R5), [V20.S4, V21.S4]
+	VLD2.P 32(R5), [V22.S4, V23.S4]
+	VLD2.P 32(R6), [V24.S4, V25.S4]
+	VLD2.P 32(R6), [V26.S4, V27.S4]
+	VLD2.P 32(R6), [V28.S4, V29.S4]
+	VLD2.P 32(R6), [V30.S4, V31.S4]
+	PRFM 64(R5), PLDL1KEEP
+	PRFM 128(R5), PLDL1KEEP
+	PRFM 64(R6), PLDL1KEEP
+	PRFM 128(R6), PLDL1KEEP
+	PRFM 64(R0), PLDL1KEEP
+	PRFM 128(R0), PLDL1KEEP
+
+	// set A (V0..V7) = last column, set B (V8..V15) = the one before it
+	ADD  R7, R1, R9
+	VLD2.P 32(R9), [V0.S4, V1.S4]
+	VLD2.P 32(R9), [V2.S4, V3.S4]
+	VLD2.P 32(R9), [V4.S4, V5.S4]
+	VLD2 (R9), [V6.S4, V7.S4]
+	PRFM 96(R9), PLDL1KEEP
+	PRFM 160(R9), PLDL1KEEP
+	SUB  R12, R9, R9
+	VLD2.P 32(R9), [V8.S4, V9.S4]
+	VLD2.P 32(R9), [V10.S4, V11.S4]
+	VLD2.P 32(R9), [V12.S4, V13.S4]
+	VLD2 (R9), [V14.S4, V15.S4]
+	PRFM 96(R9), PLDL1KEEP
+	PRFM 160(R9), PLDL1KEEP
+	SUB  R12, R9, R9
+	MOVD R8, R11
+	CBZ  R11, hn2last
+
+hn2pair:
+	// B = B + A*w ; meanwhile reload A with the next column as its groups free up
+	HN2FRONT(8, 0)
+	HN2BACK(8, 9, 1, 16, 17)
+	VLD2.P 32(R9), [V0.S4, V1.S4]
+	HN2BACK(10, 11, 3, 18, 19)
+	VLD2.P 32(R9), [V2.S4, V3.S4]
+	HN2BACK(12, 13, 5, 20, 21)
+	VLD2.P 32(R9), [V4.S4, V5.S4]
+	HN2BACK(14, 15, 7, 22, 23)
+	VLD2 (R9), [V6.S4, V7.S4]
+	PRFM 96(R9), PLDL1KEEP
+	PRFM 160(R9), PLDL1KEEP
+	SUB  R12, R9, R9
+	// A = A + B*w ; meanwhile reload B with the next column
+	HN2FRONT(0, 8)
+	HN2BACK(0, 1, 9, 16, 17)
+	VLD2.P 32(R9), [V8.S4, V9.S4]
+	HN2BACK(2, 3, 11, 18, 19)
+	VLD2.P 32(R9), [V10.S4, V11.S4]
+	HN2BACK(4, 5, 13, 20, 21)
+	VLD2.P 32(R9), [V12.S4, V13.S4]
+	HN2BACK(6, 7, 15, 22, 23)
+	VLD2 (R9), [V14.S4, V15.S4]
+	PRFM 96(R9), PLDL1KEEP
+	PRFM 160(R9), PLDL1KEEP
+	SUB  R12, R9, R9
+	SUBS $1, R11, R11
+	BNE  hn2pair
+
+hn2last:
+	// last step (column 0 is already in B): B = B + A*w
+	HN2FRONT(8, 0)
+	HN2BACK(8, 9, 1, 16, 17)
+	HN2BACK(10, 11, 3, 18, 19)
+	HN2BACK(12, 13, 5, 20, 21)
+	HN2BACK(14, 15, 7, 22, 23)
+	// dst = B * h  -> V0..V7
+	FMUL4S(0, 8, 24)
+	FMUL4S(1, 8, 25)
+	FMUL4S(2, 10, 26)
+	FMUL4S(3, 10, 27)
+	FMUL4S(4, 12, 28)
+	FMUL4S(5, 12, 29)
+	FMUL4S(6, 14, 30)
+	FMUL4S(7, 14, 31)
+	FMLS4S(0, 9, 25)
+	FMLS4S(2, 11, 27)
+	FMLS4S(4, 13, 29)
+	FMLS4S(6, 15, 31)
+	FMLA4S(1, 9, 24)
+	FMLA4S(3, 11, 26)
+	FMLA4S(5, 13, 28)
+	FMLA4S(7, 15, 30)
+	VST2.P [V0.S4, V1.S4], 32(R0)
+	VST2.P [V2.S4, V3.S4], 32(R0)
+	VST2.P [V4.S4, V5.S4], 32(R0)
+	VST2.P [V6.S4, V7.S4], 32(R0)
+	ADD  $128, R1, R1
+	SUBS $16, R2, R2
+	BNE  hn2loop
+hn2done:
+	RET
+
+// ---------------------------------------------- Converted into columns, no moments
+// CU8GRPNM is CU8GRP without the moment sums (no UMULL/UADALP).
+#define CU8GRPNM(ti, tq) \
+	UXTL_8H(8, ti) \
+	UXTL2_8H(10, ti) \
+	UXTL_8H(12, tq) \
+	UXTL2_8H(14, tq) \
+	UXTL2_4S(9, 8) \
+	UXTL_4S(8, 8) \
+	UXTL2_4S(11, 10) \
+	UXTL_4S(10, 10) \
+	UXTL2_4S(13, 12) \
+	UXTL_4S(12, 12) \
+	UXTL2_4S(15, 14) \
+	UXTL_4S(14, 14) \
+	UCVTF4S(8, 8) \
+	UCVTF4S(12, 12) \
+	UCVTF4S(9, 9) \
+	UCVTF4S(13, 13) \
+	UCVTF4S(10, 10) \
+	UCVTF4S(14, 14) \
+	UCVTF4S(11, 11) \
+	UCVTF4S(15, 15) \
+	MOV_16B(16, 24) \
+	MOV_16B(17, 25) \
+	MOV_16B(18, 24) \
+	MOV_16B(19, 25) \
+	MOV_16B(27, 24) \
+	MOV_16B(28, 25) \
+	FMLAE(16, 8, 30, 0) \
+	FMLAE(17, 12, 30, 2) \
+	FMLAE(18, 9, 30, 0) \
+	FMLAE(19, 13, 30, 2) \
+	MOV_16B(12, 24) \
+	MOV_16B(13, 25) \
+	FMLAE(27, 10, 30, 0) \
+	FMLAE(28, 14, 30, 2) \
+	FMLAE(12, 11, 30, 0) \
+	FMLAE(13, 15, 30, 2) \
+	FMLAE(17, 8, 30, 3) \
+	FMLAE(19, 9, 30, 3) \
+	FMLAE(28, 10, 30, 3) \
+	FMLAE(13, 11, 30, 3)
+
+// func cu8AffineColsNMNEON(cols *complex64, src *byte, quads, stride int, k *[8]float32)
+// cu8AffineColsNEON without the moments; any quads >= 0.
+TEXT ·cu8AffineColsNMNEON(SB), NOSPLIT, $0-40
+	MOVD cols+0(FP), R0
+	MOVD src+8(FP), R1
+	MOVD quads+16(FP), R2
+	MOVD stride+24(FP), R3
+	MOVD k+32(FP), R5
+	VLD1 (R5), [V30.S4, V31.S4]
+	VDUP V30.S[1], V24.S4
+	VDUP V31.S[0], V25.S4
+	LSL  $3, R3, R3
+	CBZ  R2, cu8nmdone
+
+cu8nmloop:
+	// four rows of 16 samples: I in V0,V2,V4,V6 ; Q in V1,V3,V5,V7
+	VLD2.P 32(R1), [V0.B16, V1.B16]
+	VLD2.P 32(R1), [V2.B16, V3.B16]
+	VLD2.P 32(R1), [V4.B16, V5.B16]
+	VLD2.P 32(R1), [V6.B16, V7.B16]
+	PRFM 128(R1), PLDL1KEEP
+	PRFM 192(R1), PLDL1KEEP
+	// byte-domain 4x16 transpose: afterwards V0,V2,V4,V6 (I) and V1,V3,V5,V7 (Q)
+	// hold columns 0-3, 4-7, 8-11, 12-15, each as 4 bytes = rows 0..3.
+	ZIP1_16B(8, 0, 4)
+	ZIP2_16B(9, 0, 4)
+	ZIP1_16B(10, 2, 6)
+	ZIP2_16B(11, 2, 6)
+	ZIP1_16B(12, 1, 5)
+	ZIP2_16B(13, 1, 5)
+	ZIP1_16B(14, 3, 7)
+	ZIP2_16B(15, 3, 7)
+	ZIP1_16B(0, 8, 10)
+	ZIP2_16B(2, 8, 10)
+	ZIP1_16B(4, 9, 11)
+	ZIP2_16B(6, 9, 11)
+	ZIP1_16B(1, 12, 14)
+	ZIP2_16B(3, 12, 14)
+	ZIP1_16B(5, 13, 15)
+	ZIP2_16B(7, 13, 15)
+	MOVD R0, R9
+
+	CU8GRPNM(0, 1)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+
+	CU8GRPNM(2, 3)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+
+	CU8GRPNM(4, 5)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+
+	CU8GRPNM(6, 7)
+	VST2 [V16.S4, V17.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V18.S4, V19.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V27.S4, V28.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+	ADD  R3, R9, R9
+	VST2 [V12.S4, V13.S4], (R9)
+	PRFM 64(R9), PLDL1KEEP
+
+	ADD  $32, R0, R0
+	SUBS $1, R2, R2
+	BNE  cu8nmloop
+
+cu8nmdone:
 	RET

@@ -2,6 +2,7 @@ package channelizer
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"git.jonis.com.br/jmaurin/fd-sdr/dsp"
@@ -136,4 +137,161 @@ func ExampleBank() {
 	})
 	fmt.Println(bank.Config().ChannelRate(), bank.Config().Hop(), ch.Bin(), len(ch.Taps()))
 	// Output: 16000 13312 5400 2285
+}
+
+// BenchmarkBins is the full spectrum of a pruned bank, completed on demand
+// (discovery and RF health ask for it every 100 ms).
+func BenchmarkBins(b *testing.B) {
+	for _, fs := range []float64{1.024e6, 2.048e6} {
+		b.Run(fmt.Sprintf("fs=%.3fM", fs/1e6), func(b *testing.B) {
+			bank := newBank(b, fs)
+			bank.Process(tone(benchBlock, fs, 1000, 0.5))
+			bank.Bins()
+			b.ResetTimer()
+			for b.Loop() {
+				bank.fullBins()
+			}
+		})
+	}
+}
+
+// BenchmarkBinsRange is what active-frequency discovery asks of a pruned
+// bank at 2.048 MS/s on each of its ticks: ±1 kHz bands (17 bins) on the
+// 8.33 kHz raster across 80 % of the span.
+func BenchmarkBinsRange(b *testing.B) {
+	const fs = 2.048e6
+	bank := newBank(b, fs)
+	bank.Process(tone(benchBlock, fs, 1000, 0.5))
+	n := bank.Config().FFTSize
+	bins := make([]complex64, n)
+	var k0s []int
+	for hz := -0.4 * fs; hz <= 0.4*fs; hz += 8333.33 {
+		k0s = append(k0s, (int(math.Round(hz*float64(n)/fs))-8+n)%n)
+	}
+	b.ResetTimer()
+	for b.Loop() {
+		for _, k := range k0s {
+			bank.BinsRange(bins[k:min(k+17, n)], k)
+		}
+	}
+}
+
+// BenchmarkBinsBands is BenchmarkBinsRange through BinsBands (the bands
+// visited by their row in the column spectra).
+func BenchmarkBinsBands(b *testing.B) {
+	const fs = 2.048e6
+	bank := newBank(b, fs)
+	bank.Process(tone(benchBlock, fs, 1000, 0.5))
+	n := bank.Config().FFTSize
+	bins := make([]complex64, n)
+	var bands []Band
+	for hz := -0.4 * fs; hz <= 0.4*fs; hz += 8333.33 {
+		if k := (int(math.Round(hz*float64(n)/fs)) - 8 + n) % n; k+17 <= n {
+			bands = append(bands, Band{K0: k, N: 17})
+		}
+	}
+	b.ResetTimer()
+	for b.Loop() {
+		bank.BinsBands(bins, bands)
+	}
+}
+
+// BenchmarkChannelRun is the per-channel work of one hop of a pruned bank
+// (combine, inverse FFT, phase rotation), and of its parts.
+func BenchmarkChannelRun(b *testing.B) {
+	bank := newBank(b, 2.048e6)
+	ch, err := bank.AddChannel(ChannelSpec{OffsetHz: 312e3 + 25e3/3}, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	bank.Process(tone(benchBlock, 2.048e6, 1000, 0.5))
+	b.Run("run", func(b *testing.B) {
+		for b.Loop() {
+			ch.run(bank)
+		}
+	})
+	b.Run("combine", func(b *testing.B) {
+		for b.Loop() {
+			combine(bank.chBuf, bank.colZ, bank.split, bank.colN, bank.colStride, ch.k0, ch.wk, ch.resp.bins)
+		}
+	})
+	b.Run("rotate", func(b *testing.B) {
+		out := bank.chBuf[len(bank.chBuf)-len(ch.table):]
+		base := phasor(12345)
+		for b.Loop() {
+			ch.rotate(out, base)
+		}
+	})
+	b.Run("inverse", func(b *testing.B) {
+		for b.Loop() {
+			bank.inv.Inverse(bank.chBuf, bank.chBuf)
+		}
+	})
+}
+
+// BenchmarkProcessCU8 is the bank as the airband engine runs it at
+// 2.048 MS/s: RTL-SDR bytes in, eight channels 200–250 kHz apart across
+// 1.6 MHz (on the 25 kHz raster, so bin-aligned), and its parts: the bytes
+// into the columns and the column FFTs of one hop.
+func BenchmarkProcessCU8(b *testing.B) {
+	const fs = 2.048e6
+	src := make([]byte, 2*benchBlock)
+	for i := range src {
+		src[i] = byte(127 + 40*math.Sin(float64(i)*0.37))
+	}
+	k := [5]float32{1 / 127.5, -1, 1 / 127.5, 0, -1}
+	offs := []float64{-775e3, -575e3, -325e3, -125e3, 125e3, 325e3, 575e3, 775e3}
+	for _, nch := range []int{0, 1, 8} {
+		b.Run(fmt.Sprintf("ch=%d", nch), func(b *testing.B) {
+			bank := newBank(b, fs)
+			for _, off := range offs[:nch] {
+				if _, err := bank.AddChannel(ChannelSpec{OffsetHz: off}, func(*Channel, []complex64) {}); err != nil {
+					b.Fatal(err)
+				}
+			}
+			for b.Loop() {
+				bank.ProcessCU8(src, k)
+			}
+			report(b, fs)
+		})
+	}
+	b.Run("ch=8/share=8", func(b *testing.B) {
+		bank := newBank(b, fs)
+		bank.SetMomentShare(8)
+		for _, off := range offs {
+			if _, err := bank.AddChannel(ChannelSpec{OffsetHz: off}, func(*Channel, []complex64) {}); err != nil {
+				b.Fatal(err)
+			}
+		}
+		for b.Loop() {
+			bank.ProcessCU8(src, k)
+		}
+		report(b, fs)
+	})
+	b.Run("convertNoMoments", func(b *testing.B) {
+		bank := newBank(b, fs)
+		n := bank.cfg.Hop()
+		for b.Loop() {
+			simd.CU8AffineColsNoMoments(bank.colIn, bank.colStride, bank.cfg.Overlap, src[:2*n], k)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(n)*fs/1e7, "%core")
+	})
+	b.Run("convert", func(b *testing.B) {
+		bank := newBank(b, fs)
+		n := bank.cfg.Hop()
+		for b.Loop() {
+			simd.CU8AffineCols(bank.colIn, bank.colStride, bank.cfg.Overlap, src[:2*n], k)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(n)*fs/1e7, "%core")
+	})
+	b.Run("colFFTs", func(b *testing.B) {
+		bank := newBank(b, fs)
+		cn, cs := bank.colN, bank.colStride
+		for b.Loop() {
+			for c := range bank.split {
+				bank.colPlan.Forward(bank.colZ[c*cs:c*cs+cn], bank.colIn[c*cs:c*cs+cn])
+			}
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(bank.cfg.Hop())*fs/1e7, "%core")
+	})
 }

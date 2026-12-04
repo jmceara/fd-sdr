@@ -22,6 +22,10 @@ import (
 // DefaultInterval is the periodic discovery period.
 const DefaultInterval = 10 * time.Second
 
+// DefaultFullEvery is the longest time between two complete listings when a
+// Probe reports nothing new (network devices are only seen by a listing).
+const DefaultFullEvery = 5 * time.Minute
+
 // Target is what a Source needs to open one listed unit.
 type Target struct {
 	Info  driver.Info
@@ -60,8 +64,17 @@ func (s SourceFuncs) Open(ctx context.Context, t Target) (driver.Device, error) 
 
 // Options configures New.
 type Options struct {
-	Sources    []Source
-	Interval   time.Duration // periodic discovery (default 10 s)
+	Sources  []Source
+	Interval time.Duration // periodic discovery (default 10 s)
+	// Probe returns a cheap token of the attached hardware (USBProbe on
+	// Linux); nil lists every source on each pass. Listing is not free:
+	// SoapySDR loads its modules and every RTL-SDR is opened for its strings,
+	// a few hundred milliseconds of CPU on a small board. With a Probe a
+	// periodic pass lists only when the token changed, a unit is Busy without
+	// an external owner (waiting for its program to let go), or FullEvery
+	// passed; the first pass and Rescan always list.
+	Probe      func() string
+	FullEvery  time.Duration // with Probe: longest time between listings (default 5 min)
 	BackoffMin time.Duration // reconnection: first wait (default 1 s)
 	BackoffMax time.Duration // reconnection: longest wait (default 30 s)
 
@@ -115,6 +128,9 @@ type Manager struct {
 func New(o Options) *Manager {
 	if o.Interval == 0 {
 		o.Interval = DefaultInterval
+	}
+	if o.FullEvery == 0 {
+		o.FullEvery = DefaultFullEvery
 	}
 	if o.clock == nil {
 		o.clock = backoff.Real{}
@@ -203,23 +219,58 @@ func (m *Manager) Rescan() {
 }
 
 // Run discovers at once, then every Interval and on Rescan, until ctx ends.
+// With a Probe the periodic passes skip the listing while nothing changed
+// (see Options.Probe).
 func (m *Manager) Run(ctx context.Context) {
+	forced := true
+	var token string
+	var last time.Time
 	for {
-		m.Discover(ctx)
+		if forced || m.needsListing(&token, last) {
+			if m.o.Probe != nil {
+				token = m.o.Probe()
+			}
+			m.Discover(ctx)
+			last = m.o.clock.Now()
+		}
 		sctx, cancel := context.WithCancel(ctx)
+		woken := make(chan bool, 1)
 		go func() {
 			select {
 			case <-m.trigger:
+				woken <- true
 				cancel()
 			case <-sctx.Done():
+				woken <- false
 			}
 		}()
 		_ = m.o.clock.Sleep(sctx, m.o.Interval)
 		cancel()
+		forced = <-woken
 		if ctx.Err() != nil {
 			return
 		}
 	}
+}
+
+// needsListing decides a periodic pass: always without a Probe; with one,
+// when its token moved from *token, a unit waits for another program to
+// release it, or the last listing (at last) is FullEvery old.
+func (m *Manager) needsListing(token *string, last time.Time) bool {
+	if m.o.Probe == nil {
+		return true
+	}
+	if m.o.Probe() != *token || m.o.clock.Now().Sub(last) >= m.o.FullEvery {
+		return true
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.entries {
+		if e.State == Busy && !e.External {
+			return true
+		}
+	}
+	return false
 }
 
 // listed is one unit of a listing with its identity.

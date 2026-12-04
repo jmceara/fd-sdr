@@ -145,7 +145,7 @@ func (s *stream) runAsync(ctx context.Context) {
 		}
 	}()
 	runtime.LockOSThread()
-	code := s.d.lib.readAsync(s.d.h, uintptr(s.slot), uint32(s.d.opts.AsyncBuffers), uint32(s.d.opts.BlockBytes))
+	code := s.d.lib.readAsync(s.d.h, uintptr(s.slot), uint32(s.d.opts.AsyncBuffers), uint32(s.d.block))
 	runtime.UnlockOSThread()
 	close(s.asyncDone)
 	<-s.cancelDone

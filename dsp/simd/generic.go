@@ -62,6 +62,14 @@ func MulGeneric(dst, a, b []complex64) {
 	}
 }
 
+// MulAccGeneric is the pure Go reference of MulAcc.
+func MulAccGeneric(dst, a, b []complex64) {
+	a, b = a[:len(dst)], b[:len(dst)]
+	for i := range dst {
+		dst[i] += a[i] * b[i]
+	}
+}
+
 // PowerGeneric is the pure Go reference of Power. The float32 conversions
 // keep each product rounded (Go may otherwise fuse a·a + b·b into one FMA, as
 // it does on arm64), so every architecture and the vector kernels compute the
@@ -78,6 +86,51 @@ func MagnitudeGeneric(dst []float32, x []complex64) {
 	x = x[:len(dst)]
 	for i, v := range x {
 		dst[i] = float32(math.Sqrt(float64(float32(real(v)*real(v)) + float32(imag(v)*imag(v)))))
+	}
+}
+
+// DotRRGeneric is the pure Go reference of DotRR: four independent partial
+// sums, summed in a fixed order.
+func DotRRGeneric(taps, x []float32) float32 {
+	x = x[:len(taps)]
+	var s0, s1, s2, s3 float32
+	k := 0
+	for ; k+4 <= len(taps); k += 4 {
+		s0 += taps[k] * x[k]
+		s1 += taps[k+1] * x[k+1]
+		s2 += taps[k+2] * x[k+2]
+		s3 += taps[k+3] * x[k+3]
+	}
+	for ; k < len(taps); k++ {
+		s0 += taps[k] * x[k]
+	}
+	return (s0 + s1) + (s2 + s3)
+}
+
+// NLMS16Generic is the pure Go reference of NLMS16 (the sums of the vector
+// path: four lanes of k, k+8, k+4, k+12, then the lanes pairwise).
+func NLMS16Generic(w *[16]float32, line, x, y []float32, mu, eps float32) {
+	for i, v := range x {
+		u := (*[16]float32)(line[i : i+16])
+		var s, q [4]float32
+		for l := range 4 {
+			s[l] = (w[l]*u[l] + w[l+8]*u[l+8]) + (w[l+4]*u[l+4] + w[l+12]*u[l+12])
+			q[l] = (u[l]*u[l] + u[l+8]*u[l+8]) + (u[l+4]*u[l+4] + u[l+12]*u[l+12])
+		}
+		p := (s[0] + s[1]) + (s[2] + s[3])
+		en := (q[0] + q[1]) + (q[2] + q[3])
+		y[i] = p
+		g := mu * (v - p) / (en + 16*(v*v) + eps)
+		for k := range w {
+			w[k] += u[k] * g
+		}
+	}
+}
+
+// FIRRRStepGeneric is the pure Go reference of FIRRRStep.
+func FIRRRStepGeneric(dst, taps, x []float32, step int) {
+	for j := range dst {
+		dst[j] = DotRRGeneric(taps, x[j*step:])
 	}
 }
 
@@ -147,4 +200,65 @@ func CS16Generic(dst []complex64, src []byte) {
 		im := int16(binary.LittleEndian.Uint16(src[4*i+2:]))
 		dst[i] = complex(float32(re)*cs16Scale, float32(im)*cs16Scale)
 	}
+}
+
+// CU8AffineGeneric is the pure Go reference of CU8Affine.
+func CU8AffineGeneric(dst []complex64, src []byte, k [5]float32) (m [5]float64) {
+	src = src[:2*len(dst)]
+	var sI, sQ, sII, sQQ, sIQ uint64
+	for i := range dst {
+		ui, uq := uint64(src[2*i]), uint64(src[2*i+1])
+		sI += ui
+		sQ += uq
+		sII += ui * ui
+		sQQ += uq * uq
+		sIQ += ui * uq
+		fi, fq := float32(ui), float32(uq)
+		q := k[2]*fq + k[4]
+		dst[i] = complex(k[0]*fi+k[1], k[3]*fi+q)
+	}
+	return [5]float64{float64(sI), float64(sQ), float64(sII), float64(sQQ), float64(sIQ)}
+}
+
+// FIRRCGeneric is the pure Go reference of FIRRC.
+func FIRRCGeneric(dst []complex64, taps []float32, x []complex64) {
+	w := len(taps)
+	x = x[:len(dst)+w-1]
+	for j := range dst {
+		dst[j] = DotRCGeneric(taps, x[j:j+w])
+	}
+}
+
+// HornerGeneric is the pure Go reference of Horner.
+func HornerGeneric(dst, z []complex64, stride, cols int, w, h []complex64) {
+	w, h = w[:len(dst)], h[:len(dst)]
+	top := (cols - 1) * stride
+	_ = z[top+len(dst)-1]
+	for i := range dst {
+		wi := w[i]
+		acc := z[top+i]
+		for c := top - stride; c >= 0; c -= stride {
+			acc = acc*wi + z[c+i]
+		}
+		dst[i] = acc * h[i]
+	}
+}
+
+// CU8AffineColsGeneric is the pure Go reference of CU8AffineCols.
+func CU8AffineColsGeneric(cols []complex64, stride, p int, src []byte, k [5]float32) (m [5]float64) {
+	n := len(src) / 2
+	var sI, sQ, sII, sQQ, sIQ uint64
+	for s := range n {
+		ui, uq := uint64(src[2*s]), uint64(src[2*s+1])
+		sI += ui
+		sQ += uq
+		sII += ui * ui
+		sQQ += uq * uq
+		sIQ += ui * uq
+		fi, fq := float32(ui), float32(uq)
+		q := k[2]*fq + k[4]
+		pos := p + s
+		cols[(pos&15)*stride+pos>>4] = complex(k[0]*fi+k[1], k[3]*fi+q)
+	}
+	return [5]float64{float64(sI), float64(sQ), float64(sII), float64(sQQ), float64(sIQ)}
 }

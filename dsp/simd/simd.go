@@ -53,6 +53,10 @@ func Radix4FirstPass(y, a, b, c, d, w1, w2, w3 []complex64) {
 // the bin × filter-response product of the channelizer.
 func Mul(dst, a, b []complex64) { mul(dst, a, b) }
 
+// MulAcc adds a[i]·b[i] to dst[i] (the pruned channelizer's combine step);
+// len(a), len(b) ≥ len(dst). The NEON kernel fuses the products into the sum.
+func MulAcc(dst, a, b []complex64) { mulAcc(dst, a, b) }
+
 // Power writes dst[i] = |x[i]|²·scale for i < len(dst); len(x) ≥ len(dst).
 func Power(dst []float32, x []complex64, scale float32) { power(dst, x, scale) }
 
@@ -63,9 +67,84 @@ func Magnitude(dst []float32, x []complex64) { magnitude(dst, x) }
 // (len(x) ≥ len(taps)): the FIR inner product.
 func DotRC(taps []float32, x []complex64) complex64 { return dotRC(taps, x) }
 
+// DotRR returns Σ taps[k]·x[k] for real taps and real samples
+// (len(x) ≥ len(taps)): the inner product of a FIR on real signals (audio).
+func DotRR(taps, x []float32) float32 { return dotRR(taps, x) }
+
+// FIRRRStep is a decimating FIR on real samples: dst[j] =
+// DotRR(taps, x[j·step : j·step+len(taps)]) for every j of dst, step ≥ 1;
+// len(x) ≥ (len(dst)−1)·step + len(taps). Each output is the same bits as
+// that DotRR call.
+func FIRRRStep(dst, taps, x []float32, step int) { firRRStep(dst, taps, x, step) }
+
+// NLMS16 runs a 16-tap normalised-LMS predictor (an adaptive line
+// enhancer) over len(x) samples: for each i, with the window u =
+// line[i : i+16],
+//
+//	y[i] = w·u,  e = x[i] − y[i],  w += μ·e / (u·u + 16·x[i]² + ε) · u
+//
+// len(line) ≥ len(x)+15, len(y) ≥ len(x); w is updated in place. The
+// vector path keeps w in registers and sums in another order than the
+// generic code (and fuses the multiply-adds): equal within a few roundings
+// per step.
+func NLMS16(w *[16]float32, line, x, y []float32, mu, eps float32) {
+	if len(x) == 0 {
+		return
+	}
+	_, _ = line[len(x)+14], y[len(x)-1]
+	nlms16(w, line, x, y, mu, eps)
+}
+
+// FIRRC filters a block: dst[j] = DotRC(taps, x[j:j+len(taps)]) for every j
+// of dst; len(x) ≥ len(dst)+len(taps)−1. Each output is computed the same
+// way whatever len(dst), so a stream cut into blocks anywhere gives the same
+// bits. The vector path computes eight outputs per pass (the input window
+// slides along the taps), so it sums in another order than DotRC: equal
+// within a few roundings.
+func FIRRC(dst []complex64, taps []float32, x []complex64) { firRC(dst, taps, x) }
+
+// Horner evaluates, for each i of dst, the polynomial in w[i] whose
+// coefficients are the columns of z (column c at z[c·stride:], cols of them,
+// cols even ≥ 2), and multiplies it by h[i]:
+//
+//	dst[i] = h[i] · Σ_c w[i]^c · z[c·stride+i]
+//
+// by Horner's rule from the last column. With w[i] = e^(−j2π·k_i/N) this is
+// one radix-cols decimation-in-time step of an N-point DFT for the bins k_i.
+func Horner(dst, z []complex64, stride, cols int, w, h []complex64) {
+	horner(dst, z, stride, cols, w, h)
+}
+
 // CU8 converts interleaved offset-binary 8-bit I,Q (RTL-SDR) to complex64
 // (x/127.5 − 1); len(src) ≥ 2·len(dst).
 func CU8(dst []complex64, src []byte) { cu8(dst, src) }
+
+// CU8Affine converts interleaved offset-binary 8-bit I,Q (bytes u_I, u_Q)
+// through an affine map, k = [aI, bI, aQ, cI, bQ]:
+//
+//	re = aI·u_I + bI,   im = aQ·u_Q + cI·u_I + bQ
+//
+// (a DC offset and an I/Q imbalance correction folded into the conversion),
+// and returns the raw moments of the bytes, exact:
+// [Σu_I, Σu_Q, Σu_I², Σu_Q², Σu_I·u_Q]. len(src) ≥ 2·len(dst). The outputs
+// may differ from CU8AffineGeneric by an ulp (fused multiply-adds).
+func CU8Affine(dst []complex64, src []byte, k [5]float32) [5]float64 { return cu8Affine(dst, src, k) }
+
+// CU8AffineCols is CU8Affine writing sample s of src, block position
+// q = p+s, to cols[(q mod 16)·stride + q/16]: the input of a filter bank
+// that splits its block into 16 decimated columns (sample n to column n mod
+// 16), with no separate transpose pass. cols must hold every position
+// written. Same values and moments as CU8Affine.
+func CU8AffineCols(cols []complex64, stride, p int, src []byte, k [5]float32) [5]float64 {
+	return cu8AffineCols(cols, stride, p, src, k)
+}
+
+// CU8AffineColsNoMoments is CU8AffineCols without the moments: the same
+// values in the same places, for samples whose statistics are not wanted
+// (the vector path skips the products and sums, about a fifth of its work).
+func CU8AffineColsNoMoments(cols []complex64, stride, p int, src []byte, k [5]float32) {
+	cu8AffineColsNM(cols, stride, p, src, k)
+}
 
 // CS16 converts interleaved little-endian signed 16-bit I,Q to complex64
 // (x/32768); len(src) ≥ 4·len(dst).

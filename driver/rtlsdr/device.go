@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"git.jonis.com.br/jmaurin/fd-sdr/driver"
 )
@@ -20,8 +21,12 @@ type Options struct {
 	Serial  string // open the unit with this serial (empty = Index)
 	Index   int    // library index when Serial is empty
 	Rate    int    // sample rate (default 2.048 MS/s)
-	// BlockBytes is the size of one block and one read (default 64 KiB; a
-	// multiple of 512, 16–64 KiB).
+	// BlockBytes is the size of one block and one read (a multiple of 512).
+	// 0 = about blockTarget of samples (or the SetBlockDuration length) at
+	// the rate the stream starts with, 64–320 KiB (BlockBytesFor): 64 KiB up
+	// to 1.024 MS/s, 128 KiB at 2.048 MS/s. Fewer, larger blocks cost less
+	// per second (callbacks, wake-ups, per-block work) for the same latency
+	// in time.
 	BlockBytes int
 	BiasTee    bool // bias-tee on at open (default off)
 	RTLAGC     bool // RTL2832 digital AGC, re-applied after every gain change
@@ -45,7 +50,10 @@ const (
 )
 
 const (
-	defaultBlockBytes   = 64 * 1024
+	minAutoBlock        = 64 * 1024
+	maxAutoBlock        = 320 * 1024
+	autoBlockStep       = 16 * 1024
+	blockTarget         = 32 * time.Millisecond
 	defaultAsyncBuffers = 15
 	eepromFlagsOffset   = 7    // EEPROM byte with the IR-endpoint flag
 	eepromIRFlag        = 0x02 // clear ⇒ the Blog library forces the bias-tee on
@@ -58,6 +66,10 @@ type Device struct {
 	opts Options
 	info driver.Info
 	pool *driver.Pool
+	// block is the size of the blocks of pool and of every read: opts.BlockBytes,
+	// or BlockBytesFor the rate and length when the stream last started.
+	block    int
+	blockDur time.Duration // SetBlockDuration (0 = blockTarget)
 
 	mu         sync.Mutex // serialises control calls and lifecycle
 	tuner      int32
@@ -73,7 +85,10 @@ type Device struct {
 	gen    atomic.Uint64 // bumped by every successful retune
 }
 
-var _ driver.Device = (*Device)(nil)
+var (
+	_ driver.Device     = (*Device)(nil)
+	_ driver.BlockSizer = (*Device)(nil)
+)
 
 // Available reports whether librtlsdr loads with the default search (a failure
 // is not cached, so installing the library makes it true without a restart).
@@ -137,10 +152,7 @@ func openWith(l lib, o Options) (*Device, error) {
 	if !validRate(o.Rate) {
 		return nil, fmt.Errorf("rtlsdr: sample rate %d outside 225001–300000 and 900001–3200000", o.Rate)
 	}
-	if o.BlockBytes == 0 {
-		o.BlockBytes = defaultBlockBytes
-	}
-	if o.BlockBytes < 512 || o.BlockBytes%512 != 0 {
+	if o.BlockBytes != 0 && (o.BlockBytes < 512 || o.BlockBytes%512 != 0) {
 		return nil, fmt.Errorf("rtlsdr: block size %d is not a positive multiple of 512", o.BlockBytes)
 	}
 	if o.AsyncBuffers == 0 {
@@ -208,8 +220,34 @@ func openWith(l lib, o Options) (*Device, error) {
 	if o.TestMode { // after the AGC: both write the same demodulator register
 		l.setTestMode(h, true)
 	}
-	d.pool = driver.NewPool(o.BlockBytes)
+	d.block = o.BlockBytes
+	if d.block == 0 {
+		d.block = BlockBytesFor(d.rate, blockTarget)
+	}
+	d.pool = driver.NewPool(d.block)
 	return d, nil
+}
+
+// AutoBlockBytes is the block size BlockBytes 0 picks for a sample rate
+// when no block length was set: BlockBytesFor(rate, 32 ms).
+func AutoBlockBytes(rate int) int { return BlockBytesFor(rate, blockTarget) }
+
+// BlockBytesFor is the block size BlockBytes 0 picks for a sample rate and
+// a block length: that much interleaved 8-bit I/Q rounded up to 16 KiB,
+// within 64–320 KiB.
+func BlockBytesFor(rate int, dur time.Duration) int {
+	b := int(int64(rate) * 2 * int64(dur) / int64(time.Second))
+	b = (b + autoBlockStep - 1) / autoBlockStep * autoBlockStep
+	return min(max(b, minAutoBlock), maxAutoBlock)
+}
+
+// SetBlockDuration sets the block length the next Start sizes its blocks for
+// (driver.BlockSizer); 0 restores the default (32 ms). A stream already
+// running keeps its blocks. No effect when Options.BlockBytes is set.
+func (d *Device) SetBlockDuration(dur time.Duration) {
+	d.mu.Lock()
+	d.blockDur = max(dur, 0)
+	d.mu.Unlock()
 }
 
 // applyAGC writes the RTL2832 AGC setting and, in test mode, re-applies the
@@ -429,6 +467,15 @@ func (d *Device) Start(ctx context.Context, sink driver.Sink) error {
 	}
 	if code := d.lib.resetBuffer(d.h); code != 0 {
 		return codeErr("rtlsdr_reset_buffer", code)
+	}
+	if d.opts.BlockBytes == 0 { // the rate or the length may have changed since Open
+		dur := d.blockDur
+		if dur == 0 {
+			dur = blockTarget
+		}
+		if b := BlockBytesFor(d.rate, dur); b != d.block {
+			d.block, d.pool = b, driver.NewPool(b) // blocks still out go back to the old pool
+		}
 	}
 	st, err := newStream(d, sink)
 	if err != nil {

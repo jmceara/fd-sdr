@@ -124,3 +124,66 @@ func BenchmarkIQCorrector(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(len(x)), "ns/sample")
 }
+
+// quantizeCU8 turns samples into offset-binary bytes, as an RTL-SDR sends them.
+func quantizeCU8(x []complex64) []byte {
+	b := make([]byte, 2*len(x))
+	q := func(v float32) byte { return byte(math.Max(0, math.Min(255, math.Round((float64(v)+1)*127.5)))) }
+	for i, v := range x {
+		b[2*i], b[2*i+1] = q(real(v)), q(imag(v))
+	}
+	return b
+}
+
+// The fused path (conversion and correction in one pass) follows the
+// two-step one: same estimates, same samples within float32 rounding, and the
+// same image rejection.
+func TestIQCorrector_ProcessCU8MatchesTwoSteps(t *testing.T) {
+	const fs, block, f, amp = 2.048e6, 2048, 0.0731, 0.5
+	a, _ := NewIQCorrector(fs, 0.05, 0.2)
+	b, _ := NewIQCorrector(fs, 0.05, 0.2)
+	xa, xb := make([]complex64, block), make([]complex64, block)
+	var tail []complex64
+	total := int(fs)
+	for k0 := 0; k0 < total; k0 += block {
+		raw := quantizeCU8(impaired(block, k0, f, amp, 1.05, 3*math.Pi/180, 0.02, -0.015))
+		ConvertCU8(xa, raw)
+		a.Process(xa, xa)
+		if n := b.ProcessCU8(xb, raw); n != block {
+			t.Fatalf("ProcessCU8 wrote %d", n)
+		}
+		for i := range xa {
+			if d := cmplxAbs(xa[i] - xb[i]); d > 2e-5 {
+				t.Fatalf("k0=%d i=%d: fused %v, two steps %v", k0, i, xb[i], xa[i])
+			}
+		}
+		if k0+block >= total-block*16 {
+			tail = append(tail, xb...)
+		}
+	}
+	ai, aq := a.DC()
+	bi, bq := b.DC()
+	ag, ap := a.Imbalance()
+	bg, bp := b.Imbalance()
+	if math.Abs(ai-bi) > 1e-6 || math.Abs(aq-bq) > 1e-6 || math.Abs(ag-bg) > 1e-5 || math.Abs(ap-bp) > 1e-3 {
+		t.Fatalf("estimates: fused DC %g %g imb %g %g°, two steps DC %g %g imb %g %g°", bi, bq, bg, bp, ai, aq, ag, ap)
+	}
+	if image := db(toneAmp(tail, -f) / amp); image > -55 {
+		t.Fatalf("fused image %.1f dBc", image)
+	}
+	// Disabled: exactly the plain conversion.
+	b.SetEnabled(false)
+	raw := quantizeCU8(impaired(block, 0, f, amp, 1.05, 0.05, 0.02, -0.015))
+	ConvertCU8(xa, raw)
+	b.ProcessCU8(xb, raw)
+	for i := range xa {
+		if xa[i] != xb[i] {
+			t.Fatalf("disabled: sample %d changed", i)
+		}
+	}
+	if allocs := testing.AllocsPerRun(10, func() { a.ProcessCU8(xb, raw) }); allocs != 0 {
+		t.Fatalf("ProcessCU8 allocates %v", allocs)
+	}
+}
+
+func cmplxAbs(x complex64) float64 { return math.Hypot(float64(real(x)), float64(imag(x))) }

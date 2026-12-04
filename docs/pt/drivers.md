@@ -33,7 +33,7 @@ O [fd-airband](https://git.jonis.com.br/jmaurin/fd-airband) traz scripts que ver
 
 ## Comportamentos que vale conhecer
 
-- **RTL-SDR** lê com `read_async` por padrão: o `read_sync` mantém uma única transferência em andamento e perdeu amostras nos testes. O bias-tee fica desligado se não for pedido; algumas unidades o forçam pela EEPROM (`BiasTeeLocked`). Dongles iguais precisam de seriais diferentes (`rtl_eeprom -s`).
+- **RTL-SDR** lê com `read_async` por padrão: o `read_sync` mantém uma única transferência em andamento e perdeu amostras nos testes. Os blocos têm 32 ms, a menos que o host peça outro tamanho antes do `Start` (`driver.BlockSizer`): blocos maiores custam menos por segundo, menores perdem menos depois de uma ressintonia. O bias-tee fica desligado se não for pedido; algumas unidades o forçam pela EEPROM (`BiasTeeLocked`). Dongles iguais precisam de seriais diferentes (`rtl_eeprom -s`).
 - **Airspy** corrige a frequência por software (a libairspy não tem chamada de PPM). A alimentação da antena **continua ligada depois que o programa fecha**; a abertura sempre grava o estado configurado.
 - **SoapySDR** exige a API 0.8. A chave do bias-tee só aparece quando o módulo responde por essa opção.
 - **rtl_tcp** reconecta no mesmo endereço com espera crescente (1 s a 30 s) e reaplica os ajustes. 2,048 MS/s usa cerca de 32 Mbit/s.
