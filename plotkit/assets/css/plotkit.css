@@ -10,6 +10,10 @@
 .spec-bar .seg button{background:none;border:0;color:#9fb0d4;padding:3px 9px;cursor:pointer}
 .spec-bar .seg button[aria-pressed="true"]{background:#1d2a48;color:#fff}
 .spec-bar .sp{flex:1}
+.spec-bar .seg:empty{display:none}
+/* one of the two hints: the mouse's or the finger's */
+.sp-tap{display:none}
+@media (pointer:coarse){.sp-click{display:none}.sp-tap{display:inline}}
 canvas{display:block;width:100%;background:var(--spec-bg)}
 /* one panel per scan band, ONE shown at a time; --spec-h / --wf-h are set on #panels by spectrum.js from the screen height */
 .panels{--spec-h:170px;--wf-h:190px}
