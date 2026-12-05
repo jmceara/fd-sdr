@@ -29,7 +29,7 @@ Ordem: o caminho que você configurar (arquivo ou pasta), as pastas da aplicaç�
 - **Windows:** os zips oficiais (DLLs x64) em `%LOCALAPPDATA%\FD\native`. O dispositivo precisa usar o driver WinUSB (Zadig).
 - **macOS:** Homebrew `librtlsdr`, `airspy`, `soapysdr`.
 
-O [fd-airband](https://git.jonis.com.br/jmaurin/fd-airband) traz scripts que verificam e instalam tudo isso para você.
+O [fd-airband](https://github.com/jmceara/fd-airband) traz scripts que verificam e instalam tudo isso para você.
 
 ## Comportamentos que vale conhecer
 

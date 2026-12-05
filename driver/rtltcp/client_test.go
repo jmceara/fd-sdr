@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 // fakeServer is one rtl_tcp server connection over net.Pipe: it sends the

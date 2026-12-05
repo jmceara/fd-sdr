@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/fake"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/iqfile"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/fake"
+	"github.com/jmceara/fd-sdr/driver/iqfile"
 )
 
 func TestRecord_FakeIntoFileAndBack(t *testing.T) {

@@ -14,8 +14,8 @@ Enquanto não houver versões publicadas, clone este repositório ao lado do seu
 para ele:
 
 ```
-require git.jonis.com.br/jmaurin/fd-sdr v0.0.0
-replace git.jonis.com.br/jmaurin/fd-sdr => ../fd-sdr
+require github.com/jmceara/fd-sdr v0.0.0
+replace github.com/jmceara/fd-sdr => ../fd-sdr
 ```
 
 ## Primeiras amostras
@@ -30,8 +30,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/rtlsdr"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 )
 
 // counter is a Sink. Push must never block, and the sink releases every block.

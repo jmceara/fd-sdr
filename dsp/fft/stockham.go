@@ -1,6 +1,6 @@
 package fft
 
-import "git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+import "github.com/jmceara/fd-sdr/dsp/simd"
 
 // radix4 runs one radix-4 Stockham pass (forward DFT kernel derived from the
 // definition X[k] = Σ x[j]·W^jk split by j mod 4; Cooley-Tukey 1965):

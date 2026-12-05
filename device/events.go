@@ -5,7 +5,7 @@ package device
 import (
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 // State is where a device is in its life.

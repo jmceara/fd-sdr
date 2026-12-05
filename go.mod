@@ -1,4 +1,4 @@
-module git.jonis.com.br/jmaurin/fd-sdr
+module github.com/jmceara/fd-sdr
 
 go 1.25.0
 

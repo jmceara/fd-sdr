@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/internal/backoff"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/internal/backoff"
 )
 
 // ender is the end-of-stream report every real driver offers (Done + Err).

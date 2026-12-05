@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // fullFFT turns a fresh bank into the unpruned one (one N-point FFT per hop).

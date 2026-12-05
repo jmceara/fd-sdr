@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 // spectrum is a rough bench check that real signal arrives: an averaged and

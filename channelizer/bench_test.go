@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp"
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // Benchmarks "1 FFT + C IFFT" (this bank) against "C mixers + FIR" (one

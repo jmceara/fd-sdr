@@ -13,8 +13,8 @@ import (
 
 	"github.com/ebitengine/purego"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/native"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/native"
 )
 
 var libSpec = native.Spec{

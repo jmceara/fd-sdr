@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 var testSpec = LowpassSpec{SampleRate: 48000, PassbandHz: 4000, TransitionHz: 2000, AttenuationDB: 60}

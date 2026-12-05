@@ -4,7 +4,7 @@ import (
 	"math"
 	"sync/atomic"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // turn is one turn of a 64-bit phase accumulator, as a float.

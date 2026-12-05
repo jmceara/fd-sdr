@@ -13,8 +13,8 @@
 Until versions are published, clone this repository next to your project and point the module to it:
 
 ```
-require git.jonis.com.br/jmaurin/fd-sdr v0.0.0
-replace git.jonis.com.br/jmaurin/fd-sdr => ../fd-sdr
+require github.com/jmceara/fd-sdr v0.0.0
+replace github.com/jmceara/fd-sdr => ../fd-sdr
 ```
 
 ## First samples
@@ -29,8 +29,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/rtlsdr"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 )
 
 // counter is a Sink. Push must never block, and the sink releases every block.

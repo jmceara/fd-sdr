@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // binsErr compares every step-th bin of got with the naive sum, as

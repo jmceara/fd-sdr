@@ -29,7 +29,7 @@ Order: the override you configure (file or folder), the application folders belo
 - **Windows:** the official release zips (x64 DLLs) into `%LOCALAPPDATA%\FD\native`. The device must use the WinUSB driver (Zadig).
 - **macOS:** Homebrew `librtlsdr`, `airspy`, `soapysdr`.
 
-[fd-airband](https://git.jonis.com.br/jmaurin/fd-airband) ships scripts that check and install these for you.
+[fd-airband](https://github.com/jmceara/fd-airband) ships scripts that check and install these for you.
 
 ## Behaviour worth knowing
 

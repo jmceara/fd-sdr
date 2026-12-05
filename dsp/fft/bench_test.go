@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 	"gonum.org/v1/gonum/dsp/fourier"
 )
 

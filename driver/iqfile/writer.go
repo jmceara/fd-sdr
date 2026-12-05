@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 // Writer records blocks into a sample file and writes the sidecar on Close.

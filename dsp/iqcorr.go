@@ -5,7 +5,7 @@ package dsp
 import (
 	"math"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // iqChunk is how many samples are summed in float32 before the sums move to

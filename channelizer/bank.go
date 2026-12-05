@@ -28,8 +28,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/fft"
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/fft"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // splitCols is the number of columns of a pruned bank, and splitMin the

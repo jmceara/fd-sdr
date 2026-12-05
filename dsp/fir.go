@@ -2,7 +2,7 @@
 
 package dsp
 
-import "git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+import "github.com/jmceara/fd-sdr/dsp/simd"
 
 // piece is the number of input samples loaded into a delay line at a time.
 const piece = 1024

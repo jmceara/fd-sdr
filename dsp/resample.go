@@ -5,7 +5,7 @@ package dsp
 import (
 	"math"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // ArbitraryBranches is the number of polyphase branches of the arbitrary-ratio resampler.

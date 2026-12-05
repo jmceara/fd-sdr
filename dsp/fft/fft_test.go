@@ -6,7 +6,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 func randVec(n int, seed uint64) []complex64 {

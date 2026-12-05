@@ -4,7 +4,7 @@
 
 **Uma biblioteca de rádio definido por software para Go, sem cgo:** drivers de receptores, um
 gerenciador de dispositivos com reconexão automática e os blocos de DSP de um receptor multicanal. É a
-base do [fd-airband](https://git.jonis.com.br/jmaurin/fd-airband).
+base do [fd-airband](https://github.com/jmceara/fd-airband).
 
 > [!WARNING]
 > **Este software foi criado com ferramentas de inteligência artificial. Não há garantia alguma, e o uso é

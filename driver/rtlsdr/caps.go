@@ -6,7 +6,7 @@ import (
 	"math"
 	"sort"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 // Sample-rate ranges the librtlsdr resampler accepts: (225 kHz, 300 kHz] and

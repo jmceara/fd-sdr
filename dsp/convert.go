@@ -6,8 +6,8 @@ import (
 	"encoding/binary"
 	"math"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // CU8Value returns the float value of one offset-binary component

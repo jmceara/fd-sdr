@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 func TestCounter_GapsSlipsAndDrops(t *testing.T) {

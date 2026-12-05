@@ -21,11 +21,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/airspy"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/rtlsdr"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/soapy"
-	"git.jonis.com.br/jmaurin/fd-sdr/version"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/airspy"
+	"github.com/jmceara/fd-sdr/driver/rtlsdr"
+	"github.com/jmceara/fd-sdr/driver/soapy"
+	"github.com/jmceara/fd-sdr/version"
 )
 
 type options struct {

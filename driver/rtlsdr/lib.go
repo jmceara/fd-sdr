@@ -10,7 +10,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/native"
+	"github.com/jmceara/fd-sdr/driver/native"
 )
 
 // libSpec names librtlsdr per OS.

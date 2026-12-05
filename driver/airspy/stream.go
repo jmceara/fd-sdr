@@ -10,8 +10,8 @@ import (
 	"time"
 	"unsafe"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
-	"git.jonis.com.br/jmaurin/fd-sdr/driver/native"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/native"
 )
 
 // stream is one airspy_start_rx run. The callback runs on libairspy's

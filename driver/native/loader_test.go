@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 func TestCandidates_OrderOverrideFileThenDirsThenBare(t *testing.T) {

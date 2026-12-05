@@ -9,8 +9,8 @@ import (
 	"math"
 	"math/bits"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp"
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/fft"
+	"github.com/jmceara/fd-sdr/dsp"
+	"github.com/jmceara/fd-sdr/dsp/fft"
 )
 
 // Errors returned by the constructors.

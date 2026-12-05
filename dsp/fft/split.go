@@ -3,7 +3,7 @@ package fft
 import (
 	"math/bits"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // The split plan: the same Stockham autosort transform, arranged for a small

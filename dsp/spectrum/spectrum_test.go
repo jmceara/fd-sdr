@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp"
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 func toneAt(n int, f, amp float64) []complex64 {

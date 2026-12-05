@@ -19,7 +19,7 @@ import (
 	"math/bits"
 	"sync"
 
-	"git.jonis.com.br/jmaurin/fd-sdr/dsp/simd"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // ErrSize is returned for a size that is not a power of two ≥ 1.
