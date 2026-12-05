@@ -50,16 +50,6 @@ Early development (`v0.x`): interfaces may change. 64-bit only: Linux amd64/arm6
 macOS amd64/arm64 (macOS has not been tested on hardware). While the first versions are not tagged,
 projects that use this library expect it cloned next to them (`../fd-sdr`).
 
-## About the name
-
-The **fd** (common potoo, *Nyctibius griseus*) is a nocturnal bird found in Brazil and across much of
-Central and South America. By day it sits motionless on a branch stub, looking like a piece of broken wood,
-and small slits in its eyelids let it notice movement with its eyes closed. A quiet watcher that misses
-little: that is the idea behind this receiver software.
-
-This is an independent open-source project. It is not affiliated with, sponsored by or endorsed by any
-company or product that uses the name FD.
-
 ## Licence
 
 [Apache License 2.0](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) · [disclaimer](DISCLAIMER.md)

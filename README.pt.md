@@ -51,16 +51,6 @@ Windows amd64 e macOS amd64/arm64 (o macOS não foi testado em hardware). Enquan
 publicadas, os projetos que usam a biblioteca esperam que ela esteja clonada ao lado deles
 (`../fd-sdr`).
 
-## Sobre o nome
-
-O **fd** (mãe-da-lua, *Nyctibius griseus*) é uma ave noturna encontrada no Brasil e em boa parte das
-Américas Central e do Sul. De dia ele fica imóvel na ponta de um tronco, parecendo um galho quebrado, e
-pequenas fendas nas pálpebras permitem perceber movimentos mesmo de olhos fechados. Um observador quieto
-a quem pouca coisa escapa: essa é a ideia por trás destes programas receptores.
-
-Este é um projeto independente de código aberto, sem vínculo, patrocínio ou endosso de qualquer empresa
-ou produto que use o nome FD.
-
 ## Licença
 
 [Apache License 2.0](LICENSE) · [avisos de terceiros](THIRD_PARTY_NOTICES.md) · [aviso de responsabilidade](DISCLAIMER.pt.md)
