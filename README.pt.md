@@ -23,6 +23,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband).
 | `driver/fake` | fonte sintética para testes |
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
+| `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
 
 ## Primeiros comandos

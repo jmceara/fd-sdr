@@ -23,6 +23,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `driver/fake` | synthetic source for tests |
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
 | `channelizer` | overlap-save filter bank: many narrow channels from one wide capture |
+| `calib` | a receiver's frequency error measured on a carrier of known frequency, and its slow drift |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filters, resamplers, AGC, a `complex64` FFT, spectrum frames, SSE2/AVX2/NEON kernels |
 
 ## Quick look
