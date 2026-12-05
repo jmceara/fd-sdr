@@ -24,6 +24,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband).
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
+| `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário e os ajustes de nível ([contrato](docs/pt/plotkit.md)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
 
 ## Primeiros comandos
@@ -42,6 +43,7 @@ go test ./...                                     # não precisa de rádio
 | [Primeiros passos](docs/pt/primeiros-passos.md) | usar a biblioteca em um programa, primeiras amostras |
 | [Drivers e bibliotecas nativas](docs/pt/drivers.md) | instalação por sistema, ordem de busca, comportamento de cada driver |
 | [Ferramentas de linha de comando](docs/pt/ferramentas.md) | `sdrprobe` e `iqrec` |
+| [Kit de plotagem](docs/pt/plotkit.md) | espectro e cascata para uma interface web |
 | [Compilação e testes](docs/pt/compilacao.md) | plataformas, testes, benchmarks |
 | [Como contribuir](CONTRIBUTING.pt.md) | padrões de código |
 

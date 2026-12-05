@@ -1,0 +1,60 @@
+# Plot kit (spectrum and waterfall)
+
+*[Português](../pt/plotkit.md)*
+
+`plotkit` is the one source of the spectrum and waterfall shared by the web interfaces built on this
+library: scripts, style sheet, markup, translations, the binary spectrum frame and the display settings.
+Applications use it; they never copy it.
+
+## Go side
+
+| Name | What it is |
+|---|---|
+| `Overlay(files)` | the web files of a page: yours composed with the kit's (see below) |
+| `Params`, `Frame`, `AppendFrame`, `Pacer` | the `ws/spectrum` query, the binary frame (40-byte header, one byte per bin, max-pooled to the asked width) and the stride degradation for slow clients |
+| `Display` | the levels section of a configuration (`levels`, `spectrum_top_db`, `spectrum_range_db`, `waterfall_min_db`, `waterfall_max_db`) with `Validate` |
+
+The WebSocket handler itself belongs to the application: only it knows where the frames come from.
+
+## Composing the page
+
+`Overlay` adds the kit's scripts (`plotkit.Scripts`), merges the kit's translations into
+`locales/{en,pt,es}.json` and replaces these marker lines of your files:
+
+| Marker | In | Becomes |
+|---|---|---|
+| `<!--plotkit:plots-->` | `.html`, inside an element with `id="specWrap"` (class `spec-wrap`) | control bar, band tabs, panel template |
+| `<!--plotkit:popups-->` | `.html`, at the end of the same element | tooltip and context menu |
+| `<!--plotkit:settings-->` | `.html`, in your settings page | the two waterfall switches |
+| `/* plotkit:css */` | `.css` | the kit's rules |
+
+A script or translation key of yours that collides with one of the kit's is an error.
+
+Load order: `plotview.js`, `spectrum.js`, `waterfall.js`, your host script, ..., `levels.js`, then
+Alpine.js.
+
+## Host contract
+
+Everything below is read from the global `AB`.
+
+| Item | The kit expects |
+|---|---|
+| `AB.t(key, params)` | the translated string; your locales must have `status.no_device` |
+| `AB.i18n.lang()`, `AB.i18n.apply(root)` | the language (`en`, `pt`, `es`) and the translation of a cloned panel |
+| `AB.lsGet(key)`, `AB.lsSet(key, value)` | per-browser choices (keys `ab-*`) that never throw |
+| `AB.api.wsUrl(path)` | the URL of `ws/spectrum?device&width&fps` (binary frames; the page may send `{"fps","width"}`) |
+| `AB.app.onTab(fn)`, `AB.app.onStatus(fn)` | `fn` after a view change; `fn(status)` on every poll |
+| `AB.app.advanced()` | whether band edges can be dragged |
+| status | `{engine: {devices: [{id, state, mode, centre_hz, sample_rate}], channels: [{id, device, open}]}}`; `mode` `"scan"` for a scanning receiver |
+| `AB.events` (optional) | `on(fn)`, `connected()`; frames `{t:"lvl", dev, ch:{id:[level, floor, open]}}`, `{t:"sq", ch, open}`, `{t:"plan"}`, `{t:"closed"}` |
+| `AB.config.get()`, `AB.config.update(fn)` | promises over your configuration document; the kit reads and writes its `display` section (`levels.js`) |
+| `AB.plotHost.active()` | whether the plots are on screen for somebody allowed to see them |
+| `AB.plotHost.loadMarkers()` | a promise of the channels drawn over the plots: `[{id, label, freq_hz, advanced: {bandwidth_hz}, live: {device}}]` |
+| `AB.plotHost.saveWidth(channel, widthHz)` | a promise; the channel object is the one `loadMarkers` gave |
+| `AB.plotHost.menu({hz, dev, marker})` | the entries of the right-click menu, `[{text, run}]`; empty means no menu |
+| settings page component | `wfBands`, `wfLevel`, `saveWfBands()`, `saveWfLevel()` (only if you use the settings marker) |
+| CSS variables | `--radius-lg`, `--border`, `--accent`; body class `advanced` with `.adv` / `.adv-hide` |
+
+The kit gives back `AB.spectrum`, `AB.waterfall`, `AB.levels`, `AB.PlotView`, `AB.viewWindow`,
+`AB.zoomWindow` and the Alpine component `abSpecBar`, and dispatches the document events
+`ab:spectrum-click`, `ab:spec-level`, `ab:wf-level` and `ab:peak`.

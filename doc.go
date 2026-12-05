@@ -9,5 +9,5 @@
 // and driver/iqfile (recording replay), the device manager device
 // (discovery, claims, reconnection), the tool cmd/sdrprobe and the recorder
 // cmd/iqrec; calib measures a receiver's frequency error and follows its
-// drift. See the docs/ folder of the module.
+// drift; plotkit is the spectrum and waterfall of a web interface. See the docs/ folder of the module.
 package sdr

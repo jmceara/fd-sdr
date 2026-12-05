@@ -1,0 +1,68 @@
+/* Plot kit: spectrum, waterfall, band tabs, level sliders, tooltip and menu. Dark in both themes. The host provides
+   --radius-lg, --border, --accent (docs/en/plotkit.md). */
+:root{
+  --spec-bg:#070b16;--spec-grid:#1b2438;--spec-trace:#eef3ff;--spec-label:#8ea0c4;
+}
+/* spectrum */
+.spec-wrap{background:var(--spec-bg);border-radius:var(--radius-lg);overflow:hidden;border:1px solid var(--border);position:relative}
+.spec-bar{min-height:41px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;background:#0b1222;color:#c8d4ee;font-size:12px;border-bottom:1px solid #1b2438}
+.spec-bar .seg{display:inline-flex;border:1px solid #2a3756;border-radius:6px;overflow:hidden}
+.spec-bar .seg button{background:none;border:0;color:#9fb0d4;padding:3px 9px;cursor:pointer}
+.spec-bar .seg button[aria-pressed="true"]{background:#1d2a48;color:#fff}
+.spec-bar .sp{flex:1}
+canvas{display:block;width:100%;background:var(--spec-bg)}
+/* one panel per scan band, ONE shown at a time; --spec-h / --wf-h are set on #panels by spectrum.js from the screen height */
+.panels{--spec-h:170px;--wf-h:190px}
+.band-panel.off{display:none}
+/* the band tabs over the panel (hidden with a single band): name, a dot while the dongle is there, "talking" while a channel is open */
+.band-tabs{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#0b1222;border-bottom:1px solid #1b2438;overflow-x:auto;scrollbar-width:thin}
+.band-tabs[hidden]{display:none}
+.band-tab{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:32px;padding:4px 10px;border:1px solid #2a3756;border-radius:999px;background:none;color:#9fb0d4;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.band-tab[aria-selected="true"]{background:#1d2a48;color:#fff;border-color:#3db0bf}
+.band-tab .bt-dot{width:7px;height:7px;border-radius:50%;background:#2a3756}
+.band-tab.live .bt-dot{background:#3db0bf}
+.band-tab.talk{border-color:#22c55e}
+.band-tab .bt-talk{color:#7ef0a6;font-size:11px}
+.band-follow{margin-left:auto;flex:none;min-height:32px;padding:4px 10px;border:1px solid #2a3756;border-radius:6px;background:none;color:#9fb0d4;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.band-follow[aria-pressed="true"]{background:#1d2a48;color:#7ef0a6;border-color:#22c55e}
+.bp-spec{height:var(--spec-h);cursor:crosshair}
+.spec-stack{position:relative}
+.bp-trace{position:absolute;left:0;top:0;height:var(--spec-h);background:transparent;cursor:crosshair}
+.spec-level{position:absolute;left:0;top:0;width:46px;height:var(--spec-h);pointer-events:none}
+.spec-level:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bp-wf{height:var(--wf-h);cursor:crosshair}
+/* optional channel bands over the waterfall (Settings > Waterfall): a transparent canvas the size of .bp-wf that never takes the pointer */
+.wf-stack{position:relative}
+/* manual levels: two vertical sliders beside the spectrum and two beside the waterfall (Settings > Waterfall, "Manual levels") */
+.bp-row{display:flex;align-items:stretch}
+.bp-row>.spec-stack,.bp-row>.wf-stack{flex:1 1 auto;min-width:0}
+.lvl{display:flex;flex:none;gap:2px;padding:4px 4px 2px;background:#0b1222;border-left:1px solid #1b2438}
+.lvl[hidden]{display:none}
+.lvl-spec{height:var(--spec-h)}
+.lvl-wf{height:var(--wf-h)}
+.lvl-s{display:flex;flex-direction:column;align-items:center;gap:2px;width:30px;color:#8ea0c4;font-size:10px;line-height:1.1;text-align:center}
+.lvl-s input[type=range]{flex:1 1 auto;min-height:0;width:22px;margin:0;writing-mode:vertical-lr;direction:rtl;accent-color:#3db0bf;cursor:ns-resize}
+.lvl-s span{max-width:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:560px){.lvl{padding:4px 2px 2px}.lvl-s{width:24px;font-size:9px}.lvl-s input[type=range]{width:18px}}
+.bp-bands{position:absolute;left:0;top:0;width:100%;height:100%;background:transparent;pointer-events:none}
+/* optional level bar under the waterfall: dark like the bar over the spectrum, in both themes, wrapping on a phone */
+/* band selector under the waterfall while the dongle scans (hidden with one band): same dark bar as the spectrum's */
+.bp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px;min-height:28px;background:#0b1222;color:#c8d4ee;font-size:12px;border-top:1px solid #1b2438}
+.band-panel:first-of-type .bp-head{border-top:0}
+.band-panel.single .bp-head{display:none}
+.bp-title{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:#e6eeff;font:inherit;font-weight:600;padding:4px 0;cursor:pointer;min-height:28px}
+.bp-title:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bp-chev{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #8ea0c4;transition:transform .15s}
+.band-panel.collapsed .bp-chev{transform:rotate(-90deg)}
+.band-panel.collapsed .bp-body{display:none}
+.bp-stat{display:inline-flex;align-items:center;gap:6px;color:#8ea0c4;font-variant-numeric:tabular-nums;min-width:72px;justify-content:flex-end}
+.band-panel.is-live .bp-stat{color:#7ef0a6}
+.bp-stat .ldot{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.25)}
+.bp-stat .ldot[hidden]{display:none}
+.tip{position:absolute;pointer-events:none;background:#0b1222;border:1px solid #3a4a70;color:#e6eeff;font-size:12px;padding:5px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:5}
+.tip b{color:#7fe3ee}
+.tip.pinned{border-color:#7fe3ee;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.spec-menu{position:absolute;z-index:6;min-width:200px;background:#0b1222;border:1px solid #3a4a70;border-radius:6px;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.spec-menu[hidden]{display:none}
+.spec-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#e6eeff;font:inherit;font-size:12.5px;padding:7px 10px;border-radius:4px;cursor:pointer;white-space:nowrap}
+.spec-menu button:hover,.spec-menu button:focus-visible{background:#1d2a48;outline:0}

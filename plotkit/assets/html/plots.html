@@ -1,0 +1,37 @@
+        <div class="spec-bar" x-data="abSpecBar" @ab:peak.document="peak = $event.detail">
+          <div class="seg" id="devSeg" role="group" aria-label="Device shown" data-i18n-aria="spec.device_aria"></div>
+          <span class="sp"></span>
+          <span class="adv-hide sp-click" data-i18n="spec.hint">Click the spectrum for details · right-click to add a channel</span><span class="adv-hide sp-tap" data-i18n="spec.hint_touch">Tap the spectrum for details</span>
+          <span class="adv"><span data-i18n="spec.palette">Palette</span> <select id="wfPalette" aria-label="Palette" data-i18n-aria="spec.palette" x-model="palette" @change="setPalette()" style="background:#0b1222;color:#c8d4ee;border:1px solid #2a3756;border-radius:4px"><option value="receiver" data-i18n="spec.palette_receiver">Receiver</option><option value="classic" data-i18n="spec.palette_classic">Classic</option><option value="viridis" data-i18n="spec.palette_viridis">Viridis</option><option value="heat" data-i18n="spec.palette_heat">Heat</option><option value="grayscale" data-i18n="spec.palette_gray">Grayscale</option></select></span>
+          <span class="adv"><span data-i18n="spec.smooth">Smoothing</span> <select id="specSmooth" aria-label="Smoothing" data-i18n-aria="spec.smooth" x-model="smooth" @change="setSmooth()" style="background:#0b1222;color:#c8d4ee;border:1px solid #2a3756;border-radius:4px"><option value="medium" data-i18n="spec.smooth_medium">Medium</option><option value="light" data-i18n="spec.smooth_light">Light</option><option value="strong" data-i18n="spec.smooth_strong">Strong</option></select></span>
+          <span class="adv"><span data-i18n="spec.zoom">Zoom</span> <span class="seg" id="specZoom"><button type="button" :aria-pressed="zoom === 1" @click="setZoom(1)">1×</button><button type="button" :aria-pressed="zoom === 2" @click="setZoom(2)">2×</button><button type="button" :aria-pressed="zoom === 4" @click="setZoom(4)">4×</button></span></span>
+          <span class="adv"><span class="seg"><button type="button" id="specPeak" :aria-pressed="peak" @click="togglePeak()" aria-keyshortcuts="P" data-i18n="spec.peak">Peak hold</button></span></span>
+        </div>
+        <div class="band-tabs" id="bandTabs" role="tablist" aria-label="Bands" data-i18n-aria="bands.aria" hidden></div>
+        <div class="panels" id="panels">
+          <template id="bandPanelTpl">
+            <section class="band-panel">
+              <div class="bp-head">
+                <button type="button" class="bp-title" aria-expanded="true"><span class="bp-chev" aria-hidden="true"></span><span class="bp-name"></span></button>
+                <span class="bp-stat"><span class="ldot" hidden aria-hidden="true"></span><span class="bp-txt"></span></span>
+              </div>
+              <div class="bp-body">
+                <div class="bp-row">
+                <div class="spec-stack">
+                  <canvas class="bp-spec" aria-label="Spectrum" data-i18n-aria="spec.canvas_aria"></canvas>
+                  <canvas class="bp-trace" aria-hidden="true"></canvas>
+                  <div class="spec-level" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="-60" aria-valuemax="20" aria-valuenow="-15" aria-label="Level scale" data-i18n-aria="spec.level_aria" aria-keyshortcuts="P"></div>
+                </div>
+                <div class="lvl lvl-spec" hidden><label class="lvl-s"><input type="range" data-lvl="top" min="-60" max="20" step="1" data-i18n-aria="spec.top_aria" aria-label="Top of the spectrum, in dB"><span data-i18n="spec.top">Top</span></label><label class="lvl-s"><input type="range" data-lvl="range" min="20" max="140" step="1" data-i18n-aria="spec.range_aria" aria-label="Height of the spectrum, in dB"><span data-i18n="spec.range">Range</span></label></div>
+                </div>
+                <div class="bp-row">
+                <div class="wf-stack">
+                  <canvas class="bp-wf" aria-label="Waterfall" data-i18n-aria="spec.waterfall_aria"></canvas>
+                  <canvas class="bp-bands" aria-hidden="true"></canvas>
+                </div>
+                <div class="lvl lvl-wf" hidden><label class="lvl-s"><input type="range" data-lvl="max" min="-160" max="0" step="1" data-i18n-aria="wf.max_aria" aria-label="Strongest level painted, in dB"><span data-i18n="wf.max">Strong</span></label><label class="lvl-s"><input type="range" data-lvl="min" min="-160" max="0" step="1" data-i18n-aria="wf.min_aria" aria-label="Weakest level painted, in dB"><span data-i18n="wf.min">Weak</span></label></div>
+                </div>
+              </div>
+            </section>
+          </template>
+        </div>
