@@ -19,6 +19,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband).
 | `driver` | interfaces `Device`, `Sink`, `Block` e `Pool`, formatos de amostra, erros |
 | `driver/rtlsdr`, `driver/airspy`, `driver/soapy` | RTL-SDR, Airspy R2/Mini e SoapySDR; bibliotecas carregadas em execução |
 | `driver/rtltcp` | cliente `rtl_tcp` em Go puro, com reconexão |
+| `driver/spyserver` | cliente SpyServer em Go puro (decimação, modo somente leitura, reconexão) |
 | `driver/iqfile` | reprodução e gravação de arquivos IQ, com um JSON ao lado |
 | `driver/fake` | fonte sintética para testes |
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |

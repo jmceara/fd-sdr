@@ -37,6 +37,7 @@ O [fd-airband](https://github.com/jmceara/fd-airband) traz scripts que verificam
 - **Airspy** corrige a frequência por software (a libairspy não tem chamada de PPM). A alimentação da antena **continua ligada depois que o programa fecha**; a abertura sempre grava o estado configurado.
 - **SoapySDR** exige a API 0.8. A chave do bias-tee só aparece quando o módulo responde por essa opção.
 - **rtl_tcp** reconecta no mesmo endereço com espera crescente (1 s a 30 s) e reaplica os ajustes. 2,048 MS/s usa cerca de 32 Mbit/s.
+- **SpyServer** (`spyserver://host:5555`) transmite só as taxas que o servidor decima; um cliente controla o receptor, os outros são somente leitura (podem sintonizar dentro da faixa que o servidor permite e, fora disso, recebem o que o controlador escolheu, informado em `Block.Center`). O protocolo não tem ganho em dB, nem ppm, nem alimentação de antena.
 - **Arquivos IQ:** I,Q intercalados sem cabeçalho (`.cu8`, `.cs16`, `.cf32`) e um `.json` ao lado com `center_hz`, `rate`, `format` e `captured_at`.
 
 ## Regras de chamada para quem contribui

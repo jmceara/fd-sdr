@@ -19,6 +19,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `driver` | `Device`, `Sink`, `Block` and `Pool` interfaces, sample formats, errors |
 | `driver/rtlsdr`, `driver/airspy`, `driver/soapy` | RTL-SDR, Airspy R2/Mini and SoapySDR; libraries loaded at run time |
 | `driver/rtltcp` | pure-Go `rtl_tcp` client with reconnection |
+| `driver/spyserver` | pure-Go SpyServer client (decimation, read-only mode, reconnection) |
 | `driver/iqfile` | IQ file replay and recording, with a JSON sidecar |
 | `driver/fake` | synthetic source for tests |
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |

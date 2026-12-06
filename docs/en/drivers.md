@@ -37,6 +37,7 @@ Order: the override you configure (file or folder), the application folders belo
 - **Airspy** corrects frequency in software (libairspy has no PPM call). The RF bias **stays on after the program exits**; opening always writes the configured state.
 - **SoapySDR** requires API 0.8. The bias-tee switch is offered only when the module answers the setting.
 - **rtl_tcp** reconnects to the same address with back-off (1 s to 30 s) and re-applies the settings. 2.048 MS/s needs about 32 Mbit/s.
+- **SpyServer** (`spyserver://host:5555`) streams only the rates the server decimates to; one client controls the receiver, the others are read-only (they may tune inside the band the server allows, and otherwise receive what the controller chose, reported in `Block.Center`). The protocol has no gain in dB, no ppm and no antenna feed.
 - **IQ files:** raw interleaved I,Q (`.cu8`, `.cs16`, `.cf32`) plus a `.json` sidecar with `center_hz`, `rate`, `format` and `captured_at`.
 
 ## Calling rules for contributors
