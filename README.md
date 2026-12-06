@@ -36,6 +36,12 @@ go run ./cmd/iqrec -freq 125 -seconds 5 -out capture.cu8
 go test ./...                                     # no radio needed
 ```
 
+## Sharing a device inside one process
+
+Package `share` is a small neutral contract: a provider that owns an open dongle answers a request (frequencies) with an
+offer (simultaneous, time-shared or refused with the reason) and a lease that delivers copies of the blocks. Neither
+receiver imports the other; the host application connects them. Separate programs cannot share a dongle.
+
 ## Documentation
 
 | Topic | |

@@ -36,6 +36,12 @@ go run ./cmd/iqrec -freq 125 -seconds 5 -out captura.cu8
 go test ./...                                     # não precisa de rádio
 ```
 
+## Dividir um dispositivo dentro de um processo
+
+O pacote `share` é um contrato neutro e pequeno: um provedor que tem um dongle aberto responde a um pedido (frequências)
+com uma oferta (simultânea, em revezamento ou recusada com o motivo) e um lease que entrega cópias dos blocos. Nenhum
+receptor importa o outro; a aplicação hospedeira liga os dois. Programas separados não dividem dongle.
+
 ## Documentação
 
 | Assunto | |
