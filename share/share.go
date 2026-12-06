@@ -16,6 +16,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jmceara/fd-sdr/driver"
 )
@@ -111,6 +112,8 @@ type Sub struct {
 	device  string
 	ch      chan *driver.Block
 	dropped atomic.Uint64
+	got     atomic.Int64 // nanoseconds of signal delivered
+	started time.Time
 	once    sync.Once
 }
 
@@ -119,7 +122,7 @@ func (h *Hub) Subscribe(device string, queue int) *Sub {
 	if queue < 1 {
 		queue = 8
 	}
-	s := &Sub{h: h, device: device, ch: make(chan *driver.Block, queue)}
+	s := &Sub{h: h, device: device, ch: make(chan *driver.Block, queue), started: time.Now()}
 	h.mu.Lock()
 	h.subs[device] = append(h.subs[device], s)
 	h.mu.Unlock()
@@ -132,6 +135,23 @@ func (s *Sub) Blocks() <-chan *driver.Block { return s.ch }
 
 // Dropped counts the blocks lost to a full queue.
 func (s *Sub) Dropped() uint64 { return s.dropped.Load() }
+
+// Received is the duration of signal delivered to the subscriber, and Since the time it has been subscribed: their
+// ratio is the share of the time the subscriber was really served (1 for a subscription to a device that streams
+// all the time, less when the provider only streams to it now and then).
+func (s *Sub) Received() time.Duration { return time.Duration(s.got.Load()) }
+
+// Since is how long the subscription has existed.
+func (s *Sub) Since() time.Duration { return time.Since(s.started) }
+
+// Fraction is Received over Since, at most 1.
+func (s *Sub) Fraction() float64 {
+	el := s.Since()
+	if el <= 0 {
+		return 0
+	}
+	return min(1, float64(s.Received())/float64(el))
+}
 
 // Close ends the subscription and gives back what is still queued.
 func (s *Sub) Close() {
@@ -171,6 +191,9 @@ func (h *Hub) Publish(device string, b *driver.Block) {
 		cp := h.copyOf(b)
 		select {
 		case s.ch <- cp:
+			if b.Rate > 0 {
+				s.got.Add(int64(time.Duration(b.Len()) * time.Second / time.Duration(b.Rate)))
+			}
 		default:
 			s.dropped.Add(1)
 			cp.Release()

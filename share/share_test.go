@@ -2,6 +2,7 @@ package share
 
 import (
 	"testing"
+	"time"
 
 	"github.com/jmceara/fd-sdr/driver"
 )
@@ -74,4 +75,18 @@ func TestModeNames(t *testing.T) {
 	if Simultaneous.String() != "simultaneous" || TimeShared.String() != "time-shared" || Refused.String() != "refused" {
 		t.Fatal("names")
 	}
+}
+
+func TestReceivedCountsTheSignalDelivered(t *testing.T) {
+	h := NewHub()
+	s := h.Subscribe("d0", 4)
+	h.Publish("d0", &driver.Block{Format: driver.FormatCU8, Samples: make([]byte, 2*24_000), Rate: 2_400_000}) // 10 ms
+	h.Publish("d0", &driver.Block{Format: driver.FormatCU8, Samples: make([]byte, 2*24_000), Rate: 2_400_000})
+	if got := s.Received(); got != 20*time.Millisecond {
+		t.Fatalf("received %v, want 20ms", got)
+	}
+	if f := s.Fraction(); f < 0 || f > 1 {
+		t.Fatalf("fraction %v", f)
+	}
+	s.Close()
 }
