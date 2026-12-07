@@ -222,6 +222,8 @@ func TestSetGain_AGCAttenuatorAndPreamplifier(t *testing.T) {
 		{stages(map[string]float64{StageATT: 18}), "agc false,att 3"},
 		{stages(map[string]float64{StageLNA: 6}), "lna true"},
 		{stages(map[string]float64{StageLNA: 0}), "lna false"},
+		{stages(map[string]float64{StageAGC: 1, StageThreshold: 1, StageLNA: 6}), "threshold true,agc true,lna true"},
+		{stages(map[string]float64{StageAGC: 0, StageThreshold: 0, StageATT: 12, StageLNA: 0}), "threshold false,agc false,att 2,lna false"},
 	} {
 		m.reset()
 		if err := d.SetGain(c.g); err != nil || m.log() != c.want {
@@ -229,7 +231,7 @@ func TestSetGain_AGCAttenuatorAndPreamplifier(t *testing.T) {
 		}
 	}
 	m.reset()
-	for _, bad := range []map[string]float64{{StageATT: 54}, {StageLNA: 7}, {"VGA": 1}} {
+	for _, bad := range []map[string]float64{{StageATT: 54}, {StageLNA: 7}, {StageAGC: 2}, {"VGA": 1}} {
 		if err := d.SetGain(stages(bad)); err == nil {
 			t.Fatalf("%v accepted", bad)
 		}

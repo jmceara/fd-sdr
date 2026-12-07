@@ -28,11 +28,14 @@ type Options struct {
 
 const defaultBlockBytes = 65536
 
-// Stage names of GainStages. ATT is an attenuation (0..48 dB in 6 dB steps, more is quieter) and switches the AGC off;
-// LNA is the preamplifier (0 or 6 dB) and leaves the AGC as it is.
+// Stage names of GainStages. ATT is an attenuation (0..48 dB in 6 dB steps, more is quieter) and switches the AGC off,
+// unless StageAGC says otherwise; LNA is the preamplifier (0 or 6 dB) and leaves the AGC as it is. StageAGC (0 off,
+// 1 on) and StageThreshold (0 low, 1 high) are switches, so that one GainSpec can say the whole front end.
 const (
-	StageATT = "ATT"
-	StageLNA = "LNA"
+	StageATT       = "ATT"
+	StageLNA       = "LNA"
+	StageAGC       = "AGC"
+	StageThreshold = "AGC_THRESHOLD"
 )
 
 const (
@@ -229,6 +232,8 @@ func (d *Device) Capabilities() driver.Capabilities {
 		GainStages: []driver.GainStage{
 			{Name: StageATT, MinDB: 0, MaxDB: attMaxDB, StepDB: attStepDB},
 			{Name: StageLNA, MinDB: 0, MaxDB: lnaDB, StepDB: lnaDB},
+			{Name: StageAGC, MinDB: 0, MaxDB: 1, StepDB: 1},
+			{Name: StageThreshold, MinDB: 0, MaxDB: 1, StepDB: 1},
 		},
 		AutoGain: true,
 		BiasTee:  d.biasTee,
@@ -281,8 +286,8 @@ func (d *Device) SetSampleRate(rate int) error {
 	return nil
 }
 
-// SetGain: GainAuto = the HF AGC; GainStages = StageATT (AGC off) and/or StageLNA. There is no calibrated overall
-// gain in dB.
+// SetGain: GainAuto = the HF AGC; GainStages = any of StageATT, StageLNA, StageAGC and StageThreshold. There is no
+// calibrated overall gain in dB.
 func (d *Device) SetGain(g driver.GainSpec) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -305,14 +310,27 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 				if v < 0 || v > lnaDB {
 					return fmt.Errorf("airspyhf: LNA %v dB outside 0..%d", v, lnaDB)
 				}
+			case StageAGC, StageThreshold:
+				if v != 0 && v != 1 {
+					return fmt.Errorf("airspyhf: %s %v is a switch (0 or 1)", k, v)
+				}
 			default:
-				return fmt.Errorf("airspyhf: unknown gain stage %q (ATT, LNA)", k)
+				return fmt.Errorf("airspyhf: unknown gain stage %q (ATT, LNA, AGC, AGC_THRESHOLD)", k)
 			}
 		}
-		if v, ok := g.Stages[StageATT]; ok {
-			if code := d.lib.setAGC(d.h, false); code != rcSuccess {
+		if v, ok := g.Stages[StageThreshold]; ok {
+			if code := d.lib.setAGCThreshold(d.h, v == 1); code != rcSuccess {
+				return codeErr("airspyhf_set_hf_agc_threshold", code)
+			}
+		}
+		agc, setAGC := g.Stages[StageAGC]
+		att, setATT := g.Stages[StageATT]
+		if setAGC || setATT {
+			if code := d.lib.setAGC(d.h, setAGC && agc == 1); code != rcSuccess {
 				return codeErr("airspyhf_set_hf_agc", code)
 			}
+		}
+		if v := att; setATT {
 			if code := d.lib.setATT(d.h, uint8(math.Round(v/attStepDB))); code != rcSuccess {
 				return codeErr("airspyhf_set_hf_att", code)
 			}
