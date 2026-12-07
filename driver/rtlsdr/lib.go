@@ -88,6 +88,7 @@ type lib interface {
 	hasBiasTee() bool
 	setBiasTee(h handle, on bool) int32
 	setDirectSampling(h handle, mode int32) int32
+	directSampling(h handle) int32 // negative when the library cannot tell
 	setOffsetTuning(h handle, on bool) int32
 	setTestMode(h handle, on bool) int32
 	resetBuffer(h handle) int32
@@ -117,7 +118,7 @@ type cLib struct {
 		getDeviceCount, getDeviceUSBStrings, open, close, getUSBStrings, readEEPROM,
 		getTunerType, getTunerGains, setSampleRate, getSampleRate, setCenterFreq,
 		setFreqCorrection, setTunerGainMode, setTunerGain, setAGCMode, setBiasTee,
-		setDirectSampling, setOffsetTuning, setTestMode, resetBuffer, readSync,
+		setDirectSampling, getDirectSampling, setOffsetTuning, setTestMode, resetBuffer, readSync,
 		readAsync, cancelAsync uintptr
 	}
 }
@@ -160,6 +161,7 @@ func loadLib(override string) (lib, error) {
 		{Name: "rtlsdr_set_agc_mode", Fn: &f.setAGCMode},
 		{Name: "rtlsdr_set_bias_tee", Fn: &f.setBiasTee, Optional: true}, // absent before osmocom 0.6
 		{Name: "rtlsdr_set_direct_sampling", Fn: &f.setDirectSampling},
+		{Name: "rtlsdr_get_direct_sampling", Fn: &f.getDirectSampling, Optional: true},
 		{Name: "rtlsdr_set_offset_tuning", Fn: &f.setOffsetTuning},
 		{Name: "rtlsdr_set_testmode", Fn: &f.setTestMode},
 		{Name: "rtlsdr_reset_buffer", Fn: &f.resetBuffer},
@@ -264,6 +266,13 @@ func (c *cLib) setBiasTee(h handle, on bool) int32 {
 		return rcFailed
 	}
 	return rc(native.Call(c.fn.setBiasTee, uintptr(h), b2i(on)))
+}
+
+func (c *cLib) directSampling(h handle) int32 {
+	if c.fn.getDirectSampling == 0 {
+		return -1
+	}
+	return rc(native.Call(c.fn.getDirectSampling, uintptr(h)))
 }
 
 func (c *cLib) setDirectSampling(h handle, mode int32) int32 {

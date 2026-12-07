@@ -91,7 +91,10 @@ type Device struct {
 	err        atomic.Pointer[error]
 }
 
-var _ driver.Device = (*Device)(nil)
+var (
+	_ driver.Device        = (*Device)(nil)
+	_ driver.DirectSampler = (*Device)(nil)
+)
 
 // ParseAddr turns "rtl_tcp://host:port", "host:port" or "host" into "host:port".
 func ParseAddr(s string) (string, error) {
@@ -305,7 +308,7 @@ func (d *Device) Capabilities() driver.Capabilities {
 		FreqMinHz:    lo,
 		FreqMaxHz:    hi,
 		Formats:      []driver.Format{driver.FormatCU8},
-		AutoGain:     true,
+		AutoGain:     direct == 0,
 		BiasTee:      true, // the command exists; an old server ignores it
 		PPM:          true,
 		DirectSample: true,
@@ -393,6 +396,15 @@ func (d *Device) SetDirectSampling(mode int) error {
 	defer d.mu.Unlock()
 	d.st.direct, d.st.directSet = mode, true
 	return d.commandLocked([2]uint32{uint32(CmdDirectSampling), uint32(mode)})
+}
+
+// DirectSamplingFor is the automatic input at a centre frequency
+// (driver.DirectSampler), from the tuner the server greeted with.
+func (d *Device) DirectSamplingFor(centerHz int64) int {
+	if d.Greeting().Tuner == TunerR820T && centerHz < driver.DirectSamplingBelowHz {
+		return driver.DirectQ
+	}
+	return driver.DirectOff
 }
 
 // SetOffsetTuning switches offset tuning (E4000 only; R82xx servers ignore it).

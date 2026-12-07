@@ -104,6 +104,27 @@ type BlockSizer interface {
 	SetBlockDuration(d time.Duration)
 }
 
+// Inputs of SetDirectSampling.
+const (
+	DirectOff = 0 // through the tuner
+	DirectI   = 1 // the ADC's I input
+	DirectQ   = 2 // the ADC's Q input (RTL-SDR Blog V3: the antenna port, for HF)
+)
+
+// DirectSamplingBelowHz: under it an R820T has no tuning range, so only the ADC input receives.
+const DirectSamplingBelowHz = 24_000_000
+
+// DirectSampler is implemented by receivers whose ADC can be fed without the tuner (Capabilities.DirectSample).
+// There is no tuner gain on those inputs. An ADC that samples at 28.8 MHz overlaps two images above 14.4 MHz.
+type DirectSampler interface {
+	// SetDirectSampling selects DirectOff, DirectI or DirectQ; call it before SetGain and SetCenter.
+	SetDirectSampling(mode int) error
+	// DirectSamplingFor is the input to use automatically at a centre frequency: DirectQ below the tuner's range
+	// on a unit with no converter in front (an R820T), DirectOff otherwise. A unit with a built-in converter
+	// (RTL-SDR Blog V4) receives HF through its tuner and is never switched.
+	DirectSamplingFor(centerHz int64) int
+}
+
 // BiasTeeReader is implemented by devices that can read the antenna feed
 // state back from the hardware (Airspy GPIO, SoapySDR readSetting). RTL-SDR
 // libraries cannot: their SetBiasTee only reports the write's return code.

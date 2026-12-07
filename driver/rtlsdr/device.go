@@ -93,8 +93,9 @@ type Device struct {
 }
 
 var (
-	_ driver.Device     = (*Device)(nil)
-	_ driver.BlockSizer = (*Device)(nil)
+	_ driver.Device        = (*Device)(nil)
+	_ driver.BlockSizer    = (*Device)(nil)
+	_ driver.DirectSampler = (*Device)(nil)
 )
 
 // Available reports whether librtlsdr loads with the default search (a failure
@@ -383,9 +384,15 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 }
 
 // applyGainLocked writes a gain to the unit (SetGain without the
-// bookkeeping). Caller holds d.mu.
+// bookkeeping). On an ADC input the tuner is out of the path: nothing is
+// written to it and the gain waits for the return to the tuner. Caller holds d.mu.
 func (d *Device) applyGainLocked(g driver.GainSpec) error {
-	switch g.Mode {
+	mode := g.Mode
+	if d.direct != 0 && d.tuner != tunerUnknown && (mode == driver.GainAuto || mode == driver.GainDB) {
+		mode = gainBypassed
+	}
+	switch mode {
+	case gainBypassed:
 	case driver.GainAuto:
 		if code := d.lib.setTunerGainMode(d.h, false); code != 0 {
 			return codeErr("rtlsdr_set_tuner_gain_mode", code)
@@ -408,6 +415,9 @@ func (d *Device) applyGainLocked(g driver.GainSpec) error {
 	}
 	return nil
 }
+
+// gainBypassed marks a gain that has no tuner to go to.
+const gainBypassed driver.GainMode = 255
 
 // SetRTLAGC switches the RTL2832 digital AGC (kept across later SetGain calls).
 func (d *Device) SetRTLAGC(on bool) error {
@@ -460,8 +470,9 @@ func (d *Device) SetBiasTee(on bool) error {
 	return nil
 }
 
-// SetDirectSampling selects the input: 0 tuner, 1 I-ADC, 2 Q-ADC (HF; exposed,
-// out of airband scope).
+// SetDirectSampling selects the input: driver.DirectOff, DirectI or DirectQ
+// (driver.DirectSampler). The RTL-SDR Blog library also switches by itself
+// below the tuner's range; setting the input here does not depend on that.
 func (d *Device) SetDirectSampling(mode int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -476,10 +487,40 @@ func (d *Device) SetDirectSampling(mode int) error {
 	}
 	was := d.direct
 	d.direct = int32(mode)
+	if was != d.direct {
+		d.gen.Add(1)
+	}
 	if was != 0 && mode == 0 {
 		return d.reapplyGainLocked() // back on the tuner: the library re-initialised it
 	}
 	return nil
+}
+
+// DirectSamplingFor is the automatic input at a centre frequency (driver.DirectSampler).
+func (d *Device) DirectSamplingFor(centerHz int64) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch {
+	case d.tuner == tunerUnknown:
+		return driver.DirectI // no tuner: the input the library opened
+	case d.tuner == tunerR820T && centerHz < driver.DirectSamplingBelowHz:
+		return driver.DirectQ
+	}
+	return driver.DirectOff
+}
+
+// DirectSampling reads the input back from the library, which may have switched it on its own.
+func (d *Device) DirectSampling() (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return 0, errClosed
+	}
+	v := d.lib.directSampling(d.h)
+	if v < 0 {
+		return 0, driver.Unavailable("rtlsdr: the library cannot report the input")
+	}
+	return int(v), nil
 }
 
 // SetOffsetTuning switches offset tuning (E4000/FC001x/FC2580 only).

@@ -31,6 +31,7 @@ type mockLib struct {
 	ppmRC   int32
 	rate    uint32
 	closes  int
+	direct  int32
 
 	// sync reads: each read fills the buffer with fill and returns readRC
 	// after reads reach failAfter (0 = never fail).
@@ -132,7 +133,15 @@ func (m *mockLib) hasBiasTee() bool                     { return !m.noBias }
 func (m *mockLib) setBiasTee(_ handle, on bool) int32   { m.rec("bias %v", on); return 0 }
 func (m *mockLib) setDirectSampling(_ handle, x int32) int32 {
 	m.rec("direct %d", x)
+	m.mu.Lock()
+	m.direct = x
+	m.mu.Unlock()
 	return 0
+}
+func (m *mockLib) directSampling(handle) int32 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.direct
 }
 func (m *mockLib) setOffsetTuning(_ handle, on bool) int32 { m.rec("offset %v", on); return 0 }
 func (m *mockLib) setTestMode(_ handle, on bool) int32     { m.rec("testmode %v", on); return 0 }
@@ -789,5 +798,55 @@ func TestSetCenter_ReappliesGainLeavingHF_RegressionGainLostOnFirstTune(t *testi
 	want = strings.Join(append([]string{"direct 0"}, gain...), ",")
 	if got := strings.Join(m.log(), ","); got != want {
 		t.Fatalf("direct sampling off: %v, want %v", got, want)
+	}
+}
+
+func TestDirectSampling_AutomaticOnlyWithoutAConverter(t *testing.T) {
+	for _, c := range []struct {
+		tuner int32
+		hz    int64
+		want  int
+	}{
+		{tunerR820T, 8_942_000, driver.DirectQ},
+		{tunerR820T, 23_999_999, driver.DirectQ},
+		{tunerR820T, 24_000_000, driver.DirectOff},
+		{tunerR820T, 136_975_000, driver.DirectOff},
+		{tunerR828D, 8_942_000, driver.DirectOff}, // RTL-SDR Blog V4: converter in front
+		{tunerE4000, 8_942_000, driver.DirectOff},
+	} {
+		m := newMock("a")
+		m.tuner = c.tuner
+		d, _ := openWith(m, Options{})
+		if got := d.DirectSamplingFor(c.hz); got != c.want {
+			t.Errorf("tuner %d at %d Hz: %d, want %d", c.tuner, c.hz, got, c.want)
+		}
+	}
+}
+
+func TestDirectSampling_NoTunerGainOnTheADCInput(t *testing.T) {
+	m := newMock("a")
+	d, _ := openWith(m, Options{})
+	if err := d.SetDirectSampling(driver.DirectQ); err != nil {
+		t.Fatal(err)
+	}
+	m.reset()
+	if err := d.SetGain(driver.GainSpec{Mode: driver.GainDB, DB: 15.7}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.log(), ","); got != "agc false" {
+		t.Fatalf("the tuner was written: %s", got)
+	}
+	if c := d.Capabilities(); len(c.GainsDB) != 0 || c.AutoGain {
+		t.Fatalf("gain offered on the ADC input: %+v", c)
+	}
+	if v, err := d.DirectSampling(); err != nil || v != driver.DirectQ {
+		t.Fatalf("read back %d %v", v, err)
+	}
+	m.reset()
+	if err := d.SetDirectSampling(driver.DirectOff); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.log(), ","); !strings.Contains(got, "gain 157") {
+		t.Fatalf("the waiting gain was not applied: %s", got)
 	}
 }

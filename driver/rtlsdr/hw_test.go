@@ -10,7 +10,9 @@ package rtlsdr
 
 import (
 	"context"
+	"math"
 	"os"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -144,5 +146,80 @@ func TestHW_BiasTeeOnOff(t *testing.T) {
 		if err := d.SetBiasTee(on); err != nil && !(c.BiasTeeLocked && !on) {
 			t.Fatalf("SetBiasTee(%v): %v", on, err)
 		}
+	}
+}
+
+// levelSink measures what arrives: samples, sequence gaps, mean power and the share of clipped bytes.
+type levelSink struct {
+	n, clipped, gaps int64 // producer thread only, read after Close
+	power            float64
+	last             int64
+}
+
+func (s *levelSink) Push(b *driver.Block) {
+	if s.last >= 0 && int64(b.Seq) != s.last+1 {
+		s.gaps++
+	}
+	s.last = int64(b.Seq)
+	if !b.Retuned {
+		for _, v := range b.Samples {
+			x := float64(v) - 127.5
+			s.power += x * x
+			if v == 0 || v == 255 {
+				s.clipped++
+			}
+		}
+		s.n += int64(len(b.Samples))
+	}
+	b.Release()
+}
+
+// TestHW_DirectSampling tunes HF frequencies, below and above half the ADC rate (14.4 MHz), with the automatic input,
+// then with each forced one, and reports what the library says it did. FD_HW_SECONDS sets the time of the automatic
+// reads (default 5); the antenna decides whether anything is heard.
+//
+//	FD_RTLSDR_SERIAL=00000001 go test -tags hw -run HW_DirectSampling -v -timeout 30m ./driver/rtlsdr/
+func TestHW_DirectSampling(t *testing.T) {
+	seconds := 5
+	if v, err := strconv.Atoi(os.Getenv("FD_HW_SECONDS")); err == nil && v > 0 {
+		seconds = v
+	}
+	read := func(mode int, hz int64, d0 time.Duration) {
+		d, err := Open(Options{LibPath: os.Getenv("FD_RTLSDR_LIB"), Serial: os.Getenv("FD_RTLSDR_SERIAL"), Rate: 2400000})
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		defer d.Close()
+		auto := d.DirectSamplingFor(hz)
+		if mode < 0 {
+			mode = auto
+		}
+		if err := d.SetDirectSampling(mode); err != nil {
+			t.Fatalf("direct sampling %d: %v", mode, err)
+		}
+		tuneErr := d.SetCenter(hz)
+		got, readErr := d.DirectSampling()
+		s := &levelSink{last: -1}
+		if err := d.Start(context.Background(), s); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(d0)
+		_ = d.Close()
+		db := math.Inf(-1)
+		if s.n > 0 {
+			db = 10 * math.Log10(s.power/float64(s.n)/(127.5*127.5))
+		}
+		t.Logf("%s %.3f MHz: asked %d (automatic %d), library says %d (%v), tune error %v: %.1f dBFS, clipped %.3f%%, %d bytes, gaps %d",
+			d.Info().Tuner, float64(hz)/1e6, mode, auto, got, readErr, tuneErr, db,
+			100*float64(s.clipped)/float64(max(s.n, 1)), s.n, s.gaps)
+		if s.n == 0 || s.gaps != 0 {
+			t.Errorf("%d Hz: no samples or losses", hz)
+		}
+	}
+	for _, hz := range []int64{8_942_000, 13_312_000, 15_025_000, 17_919_000, 21_934_000} {
+		read(-1, hz, time.Duration(seconds)*time.Second)
+	}
+	for _, mode := range []int{driver.DirectOff, driver.DirectI, driver.DirectQ} {
+		read(mode, 8_942_000, 2*time.Second)
 	}
 }

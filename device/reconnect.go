@@ -46,8 +46,9 @@ type Lease struct {
 }
 
 var (
-	_ driver.Device     = (*Lease)(nil)
-	_ driver.BlockSizer = (*Lease)(nil)
+	_ driver.Device        = (*Lease)(nil)
+	_ driver.BlockSizer    = (*Lease)(nil)
+	_ driver.DirectSampler = (*Lease)(nil)
 )
 
 var errNoBiasRead = errors.New("device: the antenna feed cannot be read back")
@@ -64,6 +65,8 @@ type leaseSettings struct {
 	centerSet bool
 	rateSet   bool
 	blockDur  time.Duration // SetBlockDuration (0 = the driver's default)
+	direct    int
+	directSet bool
 }
 
 // Key is the device identity this lease holds.
@@ -156,6 +159,33 @@ func (l *Lease) SetBiasTee(on bool) error {
 	return err
 }
 
+// SetDirectSampling selects the ADC input (kept for reconnection); a device without one refuses it.
+func (l *Lease) SetDirectSampling(mode int) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	err := l.forwardLocked(func(d driver.Device) error {
+		s, ok := d.(driver.DirectSampler)
+		if !ok {
+			return driver.Unavailable("device: this receiver has no direct sampling")
+		}
+		return s.SetDirectSampling(mode)
+	})
+	if err == nil {
+		l.st.direct, l.st.directSet = mode, true
+	}
+	return err
+}
+
+// DirectSamplingFor asks the open device (driver.DirectSampler); DirectOff without one or while reconnecting.
+func (l *Lease) DirectSamplingFor(centerHz int64) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if s, ok := l.inner.(driver.DirectSampler); ok {
+		return s.DirectSamplingFor(centerHz)
+	}
+	return driver.DirectOff
+}
+
 // SetBlockDuration passes the block length to a device that takes one
 // (driver.BlockSizer), now and after every reconnection; others ignore it.
 func (l *Lease) SetBlockDuration(d time.Duration) {
@@ -192,6 +222,11 @@ func (l *Lease) BiasTee() (bool, error) {
 func (s leaseSettings) apply(d driver.Device) error {
 	if s.rateSet {
 		if err := d.SetSampleRate(s.rate); err != nil {
+			return err
+		}
+	}
+	if ds, ok := d.(driver.DirectSampler); ok && s.directSet { // before the gain and the centre
+		if err := ds.SetDirectSampling(s.direct); err != nil {
 			return err
 		}
 	}

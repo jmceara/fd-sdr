@@ -83,6 +83,10 @@ func offsetTuningAllowed(tuner int32) bool {
 
 func (d *Device) capabilities() driver.Capabilities {
 	lo, hi := freqRange(d.tuner, d.direct)
+	gains := d.gains
+	if d.direct != 0 {
+		gains = nil // the tuner is out of the path
+	}
 	return driver.Capabilities{
 		SampleRates:   append([]int(nil), commonRates...),
 		RateMin:       rateLowMin,
@@ -90,8 +94,8 @@ func (d *Device) capabilities() driver.Capabilities {
 		FreqMinHz:     lo,
 		FreqMaxHz:     hi,
 		Formats:       []driver.Format{driver.FormatCU8},
-		GainsDB:       append([]float64(nil), d.gains...),
-		AutoGain:      len(d.gains) > 0,
+		GainsDB:       append([]float64(nil), gains...),
+		AutoGain:      len(gains) > 0,
 		BiasTee:       d.lib.hasBiasTee(),
 		BiasTeeLocked: d.biasForced,
 		PPM:           true,
