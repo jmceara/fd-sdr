@@ -43,6 +43,7 @@ go test ./...                                     # no radio needed
 Package `share` is a small neutral contract: a provider that owns an open dongle answers a request (frequencies) with an
 offer (simultaneous, time-shared or refused with the reason) and a lease that delivers copies of the blocks. Neither
 receiver imports the other; the host application connects them. Separate programs cannot share a dongle.
+`share.Group` splits frequencies that do not fit in one window into the windows a receiver takes turns between.
 
 ## Documentation
 

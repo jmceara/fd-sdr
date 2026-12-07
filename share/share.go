@@ -60,6 +60,9 @@ type Offer struct {
 	Device string // the provider's name for the dongle
 	Center int64  // centre frequency of the blocks delivered, Hz (0: follows the provider)
 	Rate   int    // sample rate of the blocks delivered
+	// Centres are every window the blocks take turns between, for a TimeShared offer whose frequencies do not fit
+	// in one (Center is the first). Each window gets that part of the time less.
+	Centres []int64
 }
 
 // ErrRefused is returned with a Refused offer.

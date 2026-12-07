@@ -43,6 +43,7 @@ go test ./...                                     # não precisa de rádio
 O pacote `share` é um contrato neutro e pequeno: um provedor que tem um dongle aberto responde a um pedido (frequências)
 com uma oferta (simultânea, em revezamento ou recusada com o motivo) e um lease que entrega cópias dos blocos. Nenhum
 receptor importa o outro; a aplicação hospedeira liga os dois. Programas separados não dividem dongle.
+`share.Group` separa frequências que não cabem em uma janela nas janelas entre as quais um receptor reveza.
 
 ## Documentação
 
