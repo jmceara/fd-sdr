@@ -24,6 +24,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `driver/fake` | synthetic source for tests |
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
 | `channelizer` | overlap-save filter bank: many narrow channels from one wide capture |
+| `autogain` | smart gain of 8-bit receivers: steps the gain table from the clipping and the noise floor |
 | `calib` | a receiver's frequency error measured on a carrier of known frequency, and its slow drift |
 | `plotkit` | the spectrum and waterfall of a web interface: scripts, styles, translations, the binary frame and the level settings ([contract](docs/en/plotkit.md)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filters, resamplers, AGC, a `complex64` FFT, spectrum frames, SSE2/AVX2/NEON kernels |

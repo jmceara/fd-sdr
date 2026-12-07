@@ -24,6 +24,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband).
 | `driver/fake` | fonte sintética para testes |
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
+| `autogain` | ganho inteligente de receptores de 8 bits: move a tabela de ganhos conforme a saturação e o piso de ruído |
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
 | `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário e os ajustes de nível ([contrato](docs/pt/plotkit.md)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
