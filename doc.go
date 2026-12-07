@@ -5,7 +5,7 @@
 //
 // Sub-packages: driver (interfaces and sample formats), driver/fake (test
 // source), driver/native (run-time library loader), the native drivers
-// driver/{rtlsdr,airspy,soapy}, the pure-Go sources driver/rtltcp (network)
+// driver/{rtlsdr,airspy,airspyhf,soapy}, the pure-Go sources driver/rtltcp (network)
 // and driver/iqfile (recording replay), the device manager device
 // (discovery, claims, reconnection), the tool cmd/sdrprobe and the recorder
 // cmd/iqrec; calib measures a receiver's frequency error and follows its

@@ -20,14 +20,17 @@ Ordem: o caminho que você configurar (arquivo ou pasta), as pastas da aplicaç�
 |---|---|---|---|
 | RTL-SDR | `librtlsdr.so.0` | `rtlsdr.dll` | `librtlsdr.0.dylib` |
 | Airspy | `libairspy.so.0` | `airspy.dll` | `libairspy.0.dylib` |
+| Airspy HF+ | `libairspyhf.so.1` | `airspyhf.dll` | `libairspyhf.1.dylib` |
 | SoapySDR | `libSoapySDR.so.0.8` | `SoapySDR.dll` | `libSoapySDR.0.8.dylib` |
 
 ## Instalação das bibliotecas
 
 - **Linux, RTL-SDR:** o RTL-SDR Blog V4 precisa da biblioteca do RTL-SDR Blog ou da osmocom 2.0.2 ou mais nova. Compile a versão do repositório com CMake e rode `ldconfig`. Crie as regras udev e bloqueie o driver `dvb_usb_rtl28xxu` do kernel.
 - **Linux, Airspy e SoapySDR:** pacotes da distribuição `libairspy0`, `libsoapysdr0.8` e os módulos do SoapySDR.
+- **Linux, Airspy HF+:** pacote da distribuição `libairspyhf1` (arm64 e amd64), que já instala a regra udev do aparelho (USB `03eb:800c`).
+- **Windows, Airspy HF+:** a `airspyhf.dll` de 64 bits e a sua `libusb-1.0.dll`, do projeto da biblioteca (<https://github.com/airspy/airspyhf>) ou dos pacotes do airspy.com, em `%LOCALAPPDATA%\FD\native`.
 - **Windows:** os zips oficiais (DLLs x64) em `%LOCALAPPDATA%\FD\native`. O dispositivo precisa usar o driver WinUSB (Zadig).
-- **macOS:** Homebrew `librtlsdr`, `airspy`, `soapysdr`.
+- **macOS:** Homebrew `librtlsdr`, `airspy`, `airspyhf`, `soapysdr`.
 
 O [fd-airband](https://github.com/jmceara/fd-airband) traz scripts que verificam e instalam tudo isso para você.
 
@@ -35,6 +38,7 @@ O [fd-airband](https://github.com/jmceara/fd-airband) traz scripts que verificam
 
 - **RTL-SDR** lê com `read_async` por padrão: o `read_sync` mantém uma única transferência em andamento e perdeu amostras nos testes. Os blocos têm 32 ms, a menos que o host peça outro tamanho antes do `Start` (`driver.BlockSizer`): blocos maiores custam menos por segundo, menores perdem menos depois de uma ressintonia. O bias-tee fica desligado se não for pedido; algumas unidades o forçam pela EEPROM (`BiasTeeLocked`). Dongles iguais precisam de seriais diferentes (`rtl_eeprom -s`). O ganho manual pode vir antes do primeiro `SetCenter`: a biblioteca RTL-SDR Blog amostra direto sozinha enquanto a frequência guardada está abaixo da faixa do sintonizador (0 Hz logo depois de abrir) e reinicializa o sintonizador quando uma sintonia o traz de volta, o que joga o ganho para o AGC do próprio sintonizador; por isso o driver reaplica o ganho numa sintonia de abaixo de 30 MHz para acima e quando o *direct sampling* é desligado.
 - **Airspy** corrige a frequência por software (a libairspy não tem chamada de PPM). A alimentação da antena **continua ligada depois que o programa fecha**; a abertura sempre grava o estado configurado.
+- **Airspy HF+** (`driver/airspyhf`, biblioteca `libairspyhf`, não a `libairspy`) entrega só `cf32`, nas taxas que o aparelho informa (cerca de 192 a 912 kS/s), e sintoniza 0,5 kHz–31 MHz e 60–260 MHz, sem nada no meio. `GainAuto` é o AGC de HF; o estágio `ATT` (atenuação, 0–48 dB em passos de 6 dB) desliga o AGC; o estágio `LNA` (0 ou 6 dB) não mexe nele. O `SetPPM` soma à calibração guardada no aparelho e nunca a regrava. A alimentação de antena só existe com uma libairspyhf posterior à 1.6.8 e um aparelho que a informe; fechar a desliga.
 - **SoapySDR** exige a API 0.8. A chave do bias-tee só aparece quando o módulo responde por essa opção.
 - **rtl_tcp** reconecta no mesmo endereço com espera crescente (1 s a 30 s) e reaplica os ajustes. 2,048 MS/s usa cerca de 32 Mbit/s.
 - **SpyServer** (`spyserver://host:5555`) transmite só as taxas que o servidor decima; um cliente controla o receptor, os outros são somente leitura (podem sintonizar dentro da faixa que o servidor permite e, fora disso, recebem o que o controlador escolheu, informado em `Block.Center`). O protocolo não tem ganho em dB, nem ppm, nem alimentação de antena.

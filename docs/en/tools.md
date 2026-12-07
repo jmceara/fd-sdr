@@ -28,7 +28,7 @@ go run ./cmd/iqrec -driver rtltcp -addr rtl_tcp://server:1234 -freq 125 -out rem
 
 | Option | Meaning |
 |---|---|
-| `-driver` | `rtlsdr` (default), `airspy`, `soapy`; iqrec also `rtltcp`, `fake` |
+| `-driver` | `rtlsdr` (default), `airspy`, `airspyhf`, `soapy`; iqrec also `rtltcp`, `fake` |
 | `-serial / -index` | which unit |
 | `-freq` | centre frequency in MHz (default 125) |
 | `-rate` | samples per second (0 = driver default) |

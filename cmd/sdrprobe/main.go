@@ -5,6 +5,7 @@
 //	sdrprobe -list
 //	sdrprobe -driver rtlsdr -seconds 30 -rate 2048000 [-serial S] [-testmode] [-sync]
 //	sdrprobe -driver airspy -seconds 30 -rate 3000000 -gain idx:10 [-format cf32]
+//	sdrprobe -driver airspyhf -seconds 600 -rate 768000 -freq 8.942
 //	sdrprobe -driver soapy -args driver=rtlsdr -seconds 30 -rate 2048000
 //	sdrprobe -driver rtlsdr -rate 1024000 -gain 15 -freq 119.65 -levels 119.55,119.75
 //	sdrprobe -driver airspy -biascycle   (antenna feed on/off + read back; only with nothing, or a bias-safe load, connected)
@@ -23,6 +24,7 @@ import (
 
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/airspy"
+	"github.com/jmceara/fd-sdr/driver/airspyhf"
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 	"github.com/jmceara/fd-sdr/driver/soapy"
 	"github.com/jmceara/fd-sdr/version"
@@ -66,6 +68,13 @@ var drivers = map[string]opener{
 		open: func(o options) (driver.Device, error) {
 			return airspy.Open(airspy.Options{LibPath: o.lib, Serial: o.serial, Index: o.index, Rate: o.rate,
 				Format: o.format, BlockBytes: o.block, BiasTee: o.biasTee})
+		},
+	},
+	"airspyhf": {
+		list: airspyhf.List,
+		open: func(o options) (driver.Device, error) {
+			return airspyhf.Open(airspyhf.Options{LibPath: o.lib, Serial: o.serial, Index: o.index, Rate: o.rate,
+				BlockBytes: o.block, BiasTee: o.biasTee})
 		},
 	},
 	"soapy": {
@@ -174,7 +183,7 @@ func main() {
 
 func driverNames() []string {
 	var n []string
-	for _, k := range []string{"rtlsdr", "airspy", "soapy"} {
+	for _, k := range []string{"rtlsdr", "airspy", "airspyhf", "soapy"} {
 		if _, ok := drivers[k]; ok {
 			n = append(n, k)
 		}

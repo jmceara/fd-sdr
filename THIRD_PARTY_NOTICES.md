@@ -14,6 +14,7 @@ Licence texts are in each module's repository (`go mod download`, then see its `
 |---|---|---|
 | librtlsdr (RTL-SDR Blog or osmocom) | GPL-2.0-or-later | installed by the user |
 | libairspy | BSD-3-Clause | installed by the user |
+| libairspyhf (the library; its `tools/` programs are GPL and are not used) | BSD-3-Clause | installed by the user |
 | SoapySDR and its modules | BSL-1.0 (modules vary) | installed by the user |
 
 No code of these libraries is part of this repository. If you redistribute them together with a program

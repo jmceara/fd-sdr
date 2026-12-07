@@ -24,6 +24,7 @@ import (
 
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/airspy"
+	"github.com/jmceara/fd-sdr/driver/airspyhf"
 	"github.com/jmceara/fd-sdr/driver/fake"
 	"github.com/jmceara/fd-sdr/driver/iqfile"
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
@@ -50,7 +51,7 @@ type options struct {
 
 func main() {
 	var o options
-	flag.StringVar(&o.driver, "driver", "rtlsdr", "driver: rtlsdr, airspy, soapy, rtltcp, fake")
+	flag.StringVar(&o.driver, "driver", "rtlsdr", "driver: rtlsdr, airspy, airspyhf, soapy, rtltcp, fake")
 	flag.StringVar(&o.lib, "lib", "", "native library override (file or directory)")
 	flag.StringVar(&o.serial, "serial", "", "device serial (default: -index)")
 	flag.IntVar(&o.index, "index", 0, "device index when -serial is empty")
@@ -110,6 +111,8 @@ func openDevice(ctx context.Context, o options) (driver.Device, error) {
 		return rtlsdr.Open(rtlsdr.Options{LibPath: o.lib, Serial: o.serial, Index: o.index, Rate: o.rate, BiasTee: o.biasTee})
 	case "airspy":
 		return airspy.Open(airspy.Options{LibPath: o.lib, Serial: o.serial, Index: o.index, Rate: o.rate, BiasTee: o.biasTee})
+	case "airspyhf":
+		return airspyhf.Open(airspyhf.Options{LibPath: o.lib, Serial: o.serial, Index: o.index, Rate: o.rate, BiasTee: o.biasTee})
 	case "soapy":
 		return soapy.Open(soapy.Options{LibPath: o.lib, Args: o.args, Rate: o.rate, BiasTee: o.biasTee})
 	case "rtltcp":

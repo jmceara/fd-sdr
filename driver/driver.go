@@ -45,7 +45,7 @@ type GainStage struct {
 
 // Info identifies a device.
 type Info struct {
-	Driver string // "rtlsdr", "airspy", "soapy", "rtltcp", "iqfile", "fake"
+	Driver string // "rtlsdr", "airspy", "airspyhf", "soapy", "rtltcp", "iqfile", "fake"
 	ID     string // stable id used in airband.json, for example "rtl-00000001"
 	Serial string
 	Name   string
