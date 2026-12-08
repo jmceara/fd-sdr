@@ -675,27 +675,27 @@
       if (talk[S.panels[i].key]) { select(S.panels[i].key, true); return; }
     }
   }
-  // renderTabs draws the band tabs (hidden with a single band); cheap when nothing changed.
+  // renderTabs draws the band tabs (hidden with a single band); cheap when nothing changed. The dot follows the dongle on
+  // the buttons already there: rebuilding them at every window change would swallow clicks.
   function renderTabs() {
     var el = S.tabsEl;
     if (!el) return;
-    var many = S.panels.length > 1, talk = many ? talking() : {}, wf = AB.waterfall, now = wf.now();
+    var many = S.panels.length > 1, talk = many ? talking() : {};
     var sig = !many ? "" : S.panels.map(function (P) {
-      var age = wf.ageMs(P.key);
-      return P.key + "=" + P.label + (P.key === S.sel ? "*" : "") + (age >= 0 && age < 1500 ? "L" : "") + (talk[P.key] ? "T" : "");
+      return P.key + "=" + P.label + (P.key === S.sel ? "*" : "") + (talk[P.key] ? "T" : "");
     }).join("|") + (S.follow ? "|F" : "") + "|" + (AB.i18n && AB.i18n.lang ? AB.i18n.lang() : "en");
-    if (sig === S.tsig) return;
+    if (sig === S.tsig) { markCurrent(); return; }
     S.tsig = sig;
     el.hidden = !many;
     el.textContent = "";
+    S.tabBtns = [];
     if (!many) return;
     S.panels.forEach(function (P) {
-      var b = d.createElement("button"), age = wf.ageMs(P.key);
+      var b = d.createElement("button");
       b.type = "button";
       b.className = "band-tab";
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(P.key === S.sel));
-      b.classList.toggle("live", age >= 0 && age < 1500);
       b.classList.toggle("talk", !!talk[P.key]);
       var dot = d.createElement("span");
       dot.className = "bt-dot";
@@ -713,6 +713,7 @@
       }
       b.addEventListener("click", function () { select(P.key, false); });
       el.appendChild(b);
+      S.tabBtns.push({ key: P.key, el: b });
     });
     var f = d.createElement("button");
     f.type = "button";
@@ -722,7 +723,10 @@
     f.textContent = AB.t("bands.follow");
     f.addEventListener("click", function () { setFollow(!S.follow); if (S.follow) { S.switchedAt = -1e12; followStep(); } });
     el.appendChild(f);
-    void now;
+    markCurrent();
+  }
+  function markCurrent() {
+    (S.tabBtns || []).forEach(function (t) { t.el.classList.toggle("live", AB.waterfall.current(t.key)); });
   }
   // layout sizes the panel shown: the spectrum about a third and the waterfall the rest of the screen height left by the page around
   // the plots (CHROME_PX: header, bars, tabs, controls). The same rule on a PC, a tablet and a phone (shorter minimums there).

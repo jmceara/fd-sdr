@@ -21,6 +21,7 @@
  *   AB.waterfall.windows()            the bands to draw, lowest frequency first: [{key, label, centreHz, spanHz, live, rows}]
  *                                     (a fixed dongle: only the band its frames come from)
  *   AB.waterfall.band(key)            the band record {hist, last, at, ...} or null
+ *   AB.waterfall.current(key)         the dongle is on this band now
  *   AB.waterfall.advance()            once per animation frame: the held rows that are due for every band
  *   AB.waterfall.indicator(st, key, nowMs)  the panel's live / "N s ago" state, text refreshed at most once per second
  *   AB.waterfall.setScanning(on)      the dongle scans (from the status): bands the dongle has left are "held"
@@ -198,6 +199,8 @@
   // ageMs: time since the band's last real frame, or -1 when it has none.
   function ageMs(key) { var w = S.wins[key]; return w && w.last ? nowMs() - w.at : -1; }
   function setScanning(on) { S.scanning = !!on; }
+  // current: the dongle is on this band now (the newest frame is from it), so only one band at a time says so.
+  function current(key) { var w = S.wins[key]; return !!w && key === S.liveKey && nowMs() - w.at < LIVE_GRACE_MS; }
 
   // sameGeometry: two frames can be mixed bin by bin.
   function sameGeometry(a, b) {
@@ -495,7 +498,7 @@
     setBands: setBands, bands: function () { return S.bands; },
     setLevelControl: setLevelControl, levelControl: function () { return S.levelCtl; }, autoLevels: autoLevels,
     onLevels: function (fn) { S.levelHooks.push(fn); },
-    windows: windows, band: band, keyOf: keyOf, ageMs: ageMs, hold: hold, advance: advance, indicator: indicator,
+    windows: windows, band: band, keyOf: keyOf, ageMs: ageMs, current: current, hold: hold, advance: advance, indicator: indicator,
     setScanning: setScanning, scanning: function () { return S.scanning; },
     now: nowMs, setClock: function (fn) { S.clock = fn; }, MAX_WINS: MAX_WINS, FADE_ROWS: FADE_ROWS
   };
