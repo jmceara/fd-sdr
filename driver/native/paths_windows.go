@@ -40,6 +40,8 @@ func openLib(path string, bare bool) (uintptr, error) {
 	return uintptr(h), err
 }
 
+func preload(string) {} // a DLL always names what it needs
+
 func lookupSym(h uintptr, name string) (uintptr, error) {
 	return windows.GetProcAddress(windows.Handle(h), name)
 }

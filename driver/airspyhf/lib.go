@@ -18,7 +18,9 @@ var libSpec = native.Spec{
 		Windows: []string{"airspyhf.dll"},
 		Darwin:  []string{"libairspyhf.1.dylib", "libairspyhf.dylib"},
 	},
-	Hint: "install libairspyhf (Linux: apt install libairspyhf1; Windows: put the 64-bit airspyhf.dll and libusb-1.0.dll into %LOCALAPPDATA%\\FD\\native)",
+	// the Debian build (1.6.8) calls sincos without depending on libm
+	Preload: native.Names{Linux: []string{"libm.so.6"}},
+	Hint:    "install libairspyhf (Linux: apt install libairspyhf1; Windows: put the 64-bit airspyhf.dll and libusb-1.0.dll into %LOCALAPPDATA%\\FD\\native)",
 }
 
 // Return codes (enum airspyhf_error of airspyhf.h).

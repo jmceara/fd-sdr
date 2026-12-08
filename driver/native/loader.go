@@ -54,6 +54,9 @@ type Spec struct {
 	Name string
 	// Files are the candidate file names per OS.
 	Files Names
+	// Preload are libraries the library uses without declaring them (Linux and macOS): each is loaded first with
+	// its symbols visible to later loads. A failure is ignored; the library then reports what it misses.
+	Preload Names
 	// Hint is appended to the "not found" reason (what to install, where).
 	Hint string
 }
@@ -130,6 +133,9 @@ func Open(spec Spec, override string) (*Library, error) {
 	cands := Candidates(spec, override)
 	if len(cands) == 0 {
 		return nil, driver.Unavailable(spec.Name + ": no file names known for " + runtime.GOOS)
+	}
+	for _, f := range spec.Preload.ForOS(runtime.GOOS) {
+		preload(f)
 	}
 	var tried []string
 	for _, c := range cands {

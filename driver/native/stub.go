@@ -14,6 +14,8 @@ func appDirs() []string { return nil }
 
 func openLib(string, bool) (uintptr, error) { return 0, errUnsupported }
 
+func preload(string) {}
+
 func lookupSym(uintptr, string) (uintptr, error) { return 0, errUnsupported }
 
 func closeLib(uintptr) error { return nil }

@@ -10,6 +10,8 @@ func openLib(path string, _ bool) (uintptr, error) {
 	return purego.Dlopen(path, purego.RTLD_NOW|purego.RTLD_LOCAL)
 }
 
+func preload(name string) { _, _ = purego.Dlopen(name, purego.RTLD_NOW|purego.RTLD_GLOBAL) }
+
 func lookupSym(h uintptr, name string) (uintptr, error) { return purego.Dlsym(h, name) }
 
 func closeLib(h uintptr) error { return purego.Dlclose(h) }

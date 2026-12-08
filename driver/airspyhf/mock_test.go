@@ -394,3 +394,10 @@ func TestLoad_MissingLibraryIsUnavailable(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 }
+
+// The Debian build of libairspyhf calls sincos without depending on libm: without the preload it does not load.
+func TestLibSpecPreloadsLibm_Regression2026(t *testing.T) {
+	if got := libSpec.Preload.ForOS("linux"); len(got) != 1 || got[0] != "libm.so.6" {
+		t.Fatalf("preload on Linux = %v", got)
+	}
+}
