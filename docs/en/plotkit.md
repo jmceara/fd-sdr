@@ -30,7 +30,7 @@ The WebSocket handler itself belongs to the application: only it knows where the
 
 A script or translation key of yours that collides with one of the kit's is an error.
 
-Load order: `plotview.js`, `spectrum.js`, `waterfall.js`, your host script, ..., `levels.js`, then
+Load order: `plotview.js`, `spectrum.js`, `waterfall.js`, your host script, ..., `levels.js`, `period.js`, then
 Alpine.js.
 
 ## Host contract
@@ -58,3 +58,24 @@ Everything below is read from the global `AB`.
 The kit gives back `AB.spectrum`, `AB.waterfall`, `AB.levels`, `AB.PlotView`, `AB.viewWindow`,
 `AB.zoomWindow` and the Alpine component `abSpecBar`, and dispatches the document events
 `ab:spectrum-click`, `ab:spec-level`, `ab:wf-level` and `ab:peak`.
+
+## Period filter (`period.js`)
+
+A page that shows counters picks its period with `AB.period` (no plot needed): today, an exact day,
+month or year, a range of hours of one day, or two moments, with a heat calendar of a count per day or
+month. Times are the browser's local time.
+
+| Call | What it does |
+|---|---|
+| `AB.period.mount(el, o)` | draws the filter in `el`; returns `{range(), redraw()}` |
+| `o.key` | the `AB.lsSet` key where the choice is remembered |
+| `o.series(from, to, step)` | a promise of `[{time, n}]` (`step` = `day` or `month`): the colours of the calendar and of the month strip |
+| `o.start()` | the `Date` of the first count, or `null` (the years offered) |
+| `o.onChange(range)` | called after every change |
+| `AB.period.range(state, now)` | `{from, to, step, label}`: `step` is `hour` (a day, a range of hours, a short custom period), `day` (a month, a long custom period) or `month` (a year) |
+
+It uses `AB.t`, `AB.i18n.lang`, `AB.lsGet`, `AB.lsSet` and, when present, `AB.count(n)` to write a
+number; its strings are the kit's `per.*` keys and its styles (`.period`, `.cal`, `.strip`, and the
+counter boxes `.counters`, `.counter`, `.fam-h`, `.flabel`, `.since`) come with the kit's style sheet.
+It also needs the CSS variables `--surface2`, `--text`, `--text2`, `--text3`, `--radius`, `--danger`
+and the host classes `.seg2`, `.field`, `.chips`, `.btn.sm`.

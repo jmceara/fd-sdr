@@ -73,3 +73,31 @@ canvas{display:block;width:100%;background:var(--spec-bg)}
 .spec-menu[hidden]{display:none}
 .spec-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#e6eeff;font:inherit;font-size:12.5px;padding:7px 10px;border-radius:4px;cursor:pointer;white-space:nowrap}
 .spec-menu button:hover,.spec-menu button:focus-visible{background:#1d2a48;outline:0}
+/* the period filter of a page of counters (period.js) and the boxes of the counters */
+.period{display:flex;flex-direction:column;gap:10px}
+.period .pickers{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.period .nav{display:inline-flex;gap:4px}
+.period .seg2{flex-wrap:wrap}
+.period .seg2 button+button{border-left:1px solid var(--border)}
+.period input[type=date],.period input[type=month],.period input[type=datetime-local]{padding:6px 9px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);color:inherit;font:inherit}
+.cal{display:grid;grid-template-columns:repeat(7,30px);gap:3px}
+.cal .h{font-size:10px;color:var(--text3);text-align:center;font-weight:700}
+.cal button{height:26px;border:1px solid transparent;border-radius:5px;font-size:11px;cursor:pointer;color:var(--text);padding:0}
+.cal button.sel,.strip button.sel{outline:2px solid var(--accent);outline-offset:1px;font-weight:800}
+.cal button.fut{opacity:.3;cursor:default}
+.strip{display:flex;gap:3px;flex-wrap:wrap}
+.strip button{min-width:44px;height:38px;border:1px solid transparent;border-radius:6px;font-size:11px;cursor:pointer;color:var(--text);background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:0 4px}
+.strip button small{font-size:9.5px;opacity:.8}
+.strip.hours button{min-width:0;flex:1 1 0;height:30px;font-size:10px}
+.strip.hours button.in{outline:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 35%,var(--surface2))}
+.counters{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.counter{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;min-width:0}
+.counter b{display:block;font-family:var(--mono);font-size:22px;font-weight:600;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.counter span{font-size:12px;color:var(--text2)}
+.counter.acc b{color:var(--accent)}
+.counter.bad b{color:var(--danger)}
+.counter.sub{background:transparent}
+.fam-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--border)}
+.flabel{font-size:12.5px;font-weight:600;color:var(--text2)}
+.since{font-size:12.5px;color:var(--text2)}
+@media (max-width:640px){.counter b{font-size:19px}.counters{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}

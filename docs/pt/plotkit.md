@@ -31,7 +31,7 @@ O tratador do WebSocket é da aplicação: só ela sabe de onde vêm os quadros.
 Um script ou chave de tradução sua que colida com um do kit é erro.
 
 Ordem de carga: `plotview.js`, `spectrum.js`, `waterfall.js`, o seu script de hospedeiro, ...,
-`levels.js`, depois o Alpine.js.
+`levels.js`, `period.js`, depois o Alpine.js.
 
 ## Contrato do hospedeiro
 
@@ -58,3 +58,24 @@ Tudo abaixo é lido do global `AB`.
 O kit devolve `AB.spectrum`, `AB.waterfall`, `AB.levels`, `AB.PlotView`, `AB.viewWindow`,
 `AB.zoomWindow` e o componente Alpine `abSpecBar`, e dispara os eventos de documento
 `ab:spectrum-click`, `ab:spec-level`, `ab:wf-level` e `ab:peak`.
+
+## Filtro de período (`period.js`)
+
+Uma página que mostra contadores escolhe o período com `AB.period` (sem gráfico): hoje, um dia, mês ou
+ano exato, uma faixa de horas de um dia, ou dois momentos, com um calendário de calor de uma contagem
+por dia ou mês. Os horários são os locais do navegador.
+
+| Chamada | O que faz |
+|---|---|
+| `AB.period.mount(el, o)` | desenha o filtro em `el`; devolve `{range(), redraw()}` |
+| `o.key` | a chave de `AB.lsSet` onde a escolha fica guardada |
+| `o.series(de, até, passo)` | uma promessa de `[{time, n}]` (`passo` = `day` ou `month`): as cores do calendário e da faixa de meses |
+| `o.start()` | a `Date` da primeira contagem, ou `null` (os anos oferecidos) |
+| `o.onChange(período)` | chamada após cada mudança |
+| `AB.period.range(estado, agora)` | `{from, to, step, label}`: `step` é `hour` (um dia, uma faixa de horas, um período personalizado curto), `day` (um mês, um período personalizado longo) ou `month` (um ano) |
+
+Usa `AB.t`, `AB.i18n.lang`, `AB.lsGet`, `AB.lsSet` e, quando existe, `AB.count(n)` para escrever um
+número; os textos são as chaves `per.*` do kit e os estilos (`.period`, `.cal`, `.strip` e as caixas
+de contador `.counters`, `.counter`, `.fam-h`, `.flabel`, `.since`) vêm com a folha de estilo do kit.
+Precisa também das variáveis CSS `--surface2`, `--text`, `--text2`, `--text3`, `--radius`, `--danger`
+e das classes do hospedeiro `.seg2`, `.field`, `.chips`, `.btn.sm`.
