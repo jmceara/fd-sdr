@@ -44,5 +44,7 @@
   "wf.min": "Débil",
   "wf.max": "Fuerte",
   "wf.min_aria": "Nivel más débil pintado, en dB",
+  "wf.grip": "Arrastre para cambiar el tamano de la cascada",
+  "wf.grip_aria": "Cambiar el tamano de la cascada",
   "wf.max_aria": "Nivel más fuerte pintado, en dB"
 }

@@ -12,7 +12,7 @@ Applications use it; they never copy it.
 |---|---|
 | `Overlay(files)` | the web files of a page: yours composed with the kit's (see below) |
 | `Params`, `Frame`, `AppendFrame`, `Pacer` | the `ws/spectrum` query, the binary frame (40-byte header, one byte per bin, max-pooled to the asked width) and the stride degradation for slow clients |
-| `Display` | the levels section of a configuration (`levels`, `spectrum_top_db`, `spectrum_range_db`, `waterfall_min_db`, `waterfall_max_db`) with `Validate` |
+| `Display` | the levels section of a configuration (`levels`, `spectrum_top_db`, `spectrum_range_db`, `waterfall_min_db`, `waterfall_max_db`, `waterfall_height_px`) with `Validate` |
 
 The WebSocket handler itself belongs to the application: only it knows where the frames come from.
 

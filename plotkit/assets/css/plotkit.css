@@ -37,6 +37,9 @@ canvas{display:block;width:100%;background:var(--spec-bg)}
 .bp-wf{height:var(--wf-h);cursor:crosshair}
 /* optional channel bands over the waterfall (Settings > Waterfall): a transparent canvas the size of .bp-wf that never takes the pointer */
 .wf-stack{position:relative}
+/* the corner grip: drag (or arrow keys) to resize the waterfall; the height is kept in the host's configuration (display) */
+.wf-grip{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,#8ea0c4 50% 58%,transparent 58% 70%,#8ea0c4 70% 78%,transparent 78%);opacity:.75}
+.wf-grip:hover,.wf-grip:focus-visible{opacity:1}
 /* manual levels: two vertical sliders beside the spectrum and two beside the waterfall (Settings > Waterfall, "Manual levels") */
 .bp-row{display:flex;align-items:stretch}
 .bp-row>.spec-stack,.bp-row>.wf-stack{flex:1 1 auto;min-width:0}

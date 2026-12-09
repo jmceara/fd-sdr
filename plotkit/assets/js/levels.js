@@ -25,14 +25,18 @@
       AB.waterfall.setRange(num(disp.waterfall_min_db, DISPLAY.minDb), num(disp.waterfall_max_db, DISPLAY.maxDb), true);
       AB.waterfall.setLevelControl(manual, true);
     }
+    if (AB.spectrum && AB.spectrum.setWaterfallHeight) AB.spectrum.setWaterfallHeight(num(disp.waterfall_height_px, 0), true);
     if (AB.spectrum && AB.spectrum.setLevels) {
       AB.spectrum.setLevels(manual, { referenceDb: num(disp.spectrum_top_db, DISPLAY.topDb), rangeDb: num(disp.spectrum_range_db, DISPLAY.rangeDb) });
     }
   }
   function currentLevels() {
     var r = AB.waterfall.range(), sc = AB.spectrum.scale();
-    return { levels: AB.waterfall.levelControl() ? "manual" : "auto", spectrum_top_db: Math.round(sc.referenceDb), spectrum_range_db: Math.round(sc.rangeDb),
+    var out = { levels: AB.waterfall.levelControl() ? "manual" : "auto", spectrum_top_db: Math.round(sc.referenceDb), spectrum_range_db: Math.round(sc.rangeDb),
       waterfall_min_db: Math.round(r.minDb), waterfall_max_db: Math.round(r.maxDb) };
+    var h = AB.spectrum.waterfallHeight ? AB.spectrum.waterfallHeight() : 0;
+    if (h) out.waterfall_height_px = h;
+    return out;
   }
   function writeLevels() {
     g.clearTimeout(levelTimer);
@@ -61,6 +65,7 @@
   function initLevels() {
     if (AB.waterfall && AB.waterfall.onLevels) AB.waterfall.onLevels(saveLevels);
     if (AB.spectrum && AB.spectrum.onLevels) AB.spectrum.onLevels(saveLevels);
+    if (AB.spectrum && AB.spectrum.onWaterfallHeight) AB.spectrum.onWaterfallHeight(saveLevels);
     if (AB.app && AB.app.onStatus) AB.app.onStatus(readLevels);
   }
   if (g.document.readyState === "loading") g.document.addEventListener("DOMContentLoaded", initLevels);

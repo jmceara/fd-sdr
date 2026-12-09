@@ -44,5 +44,7 @@
   "wf.min": "Fraco",
   "wf.max": "Forte",
   "wf.min_aria": "Nível mais fraco pintado, em dB",
+  "wf.grip": "Arraste para redimensionar a cascata",
+  "wf.grip_aria": "Redimensionar a cascata",
   "wf.max_aria": "Nível mais forte pintado, em dB"
 }

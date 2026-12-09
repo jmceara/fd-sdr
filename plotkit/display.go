@@ -17,7 +17,17 @@ type Display struct {
 	// least 10 dB apart; absent = -95 and -45).
 	WaterfallMinDB *int `json:"waterfall_min_db,omitempty"`
 	WaterfallMaxDB *int `json:"waterfall_max_db,omitempty"`
+	// WaterfallHeightPx is the height of the waterfall the operator dragged the corner of the plot to (80..1400
+	// pixels); absent = the default height of the page. Kept here, in the file of the application that shows
+	// the waterfall, never in a setting shared between applications.
+	WaterfallHeightPx *int `json:"waterfall_height_px,omitempty"`
 }
+
+// Waterfall height limits in pixels (the page's own default sits between them).
+const (
+	MinWaterfallHeightPx = 80
+	MaxWaterfallHeightPx = 1400
+)
 
 // Display levels modes.
 const (
@@ -47,6 +57,7 @@ func (d Display) Validate(add func(field, message string)) {
 	in("spectrum_range_db", d.SpectrumRangeDB, 20, 140)
 	in("waterfall_min_db", d.WaterfallMinDB, -160, 0)
 	in("waterfall_max_db", d.WaterfallMaxDB, -160, 0)
+	in("waterfall_height_px", d.WaterfallHeightPx, MinWaterfallHeightPx, MaxWaterfallHeightPx)
 	lo, hi := DefaultWaterfallMinDB, DefaultWaterfallMaxDB
 	if d.WaterfallMinDB != nil {
 		lo = *d.WaterfallMinDB

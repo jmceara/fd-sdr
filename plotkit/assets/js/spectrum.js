@@ -57,6 +57,7 @@
   var FPS = 15;                    // the design draws at 15 Hz
   var EDGE_PX = 4, MIN_BW = 2000, MAX_BW = 100000; // band-edge grab distance (css px), filter width limits (Hz)
   var FOLLOW_MIN_MS = 10000;       // Follow: at least this long between two automatic band changes
+  var WF_DEFAULT_PX = 280, WF_MIN_PX = 80, WF_MAX_PX = 1400; // default / limits of the waterfall's height
   var CHROME_PX = 240, CHROME_PHONE_PX = 200; // what the page keeps above and below the plots (header, bars, tabs, controls)
 
   /* ---------- frame decoder ---------- */
@@ -296,7 +297,7 @@
     view: null, scale: { referenceDb: DEFAULT_SCALE.referenceDb, rangeDb: DEFAULT_SCALE.rangeDb },
     smoothing: PRESETS.medium, smoothingName: "medium", peakOn: false, raf: 0, last: 0,
     channels: [], channelSig: "", channelsAt: 0, open: {}, markersVersion: 0, statusDevs: {},
-    clickHooks: [], frameHooks: [], resetHooks: [], levelHooks: [], manual: false, sel: "", follow: true, switchedAt: -1e12, selTalkAt: -1e12, tabsEl: null, tsig: null, wantWidth: 0, edge: null, collapsed: {}, layoutKey: "", pinTimer: 0, pinned: false
+    clickHooks: [], frameHooks: [], resetHooks: [], levelHooks: [], heightHooks: [], wfUser: 0, manual: false, sel: "", follow: true, switchedAt: -1e12, selTalkAt: -1e12, tabsEl: null, tsig: null, wantWidth: 0, edge: null, collapsed: {}, layoutKey: "", pinTimer: 0, pinned: false
   };
 
   function $(id) { return d.getElementById(id); }
@@ -734,7 +735,8 @@
     if (!S.panelsEl || !S.panelsEl.clientWidth) return;
     var small = phone(), avail = (g.innerHeight || 1080) - (small ? CHROME_PHONE_PX : CHROME_PX);
     var specH = Math.min(340, Math.max(small ? 90 : 120, Math.round(avail * 0.35)));
-    var wfH = Math.min(1400, Math.max(small ? 120 : 160, avail - specH));
+    // smaller by default (the page keeps the rest for what is around it); the operator's own height wins
+    var wfH = S.wfUser || Math.min(WF_DEFAULT_PX, Math.min(1400, Math.max(small ? 120 : 160, avail - specH)));
     var key = specH + "x" + wfH;
     if (key === S.layoutKey) return;
     S.layoutKey = key;
@@ -1080,6 +1082,49 @@
     if (AB.lsGet("ab-spec-peak") === "1") setPeak(true);
   }
 
+  // setWaterfallHeight sets the operator's waterfall height (null/0 = the default); fromHost marks a value read from the saved
+  // configuration (nothing is written back).
+  function setWaterfallHeight(px, fromHost) {
+    px = typeof px === "number" && isFinite(px) && px > 0 ? Math.max(WF_MIN_PX, Math.min(WF_MAX_PX, Math.round(px))) : 0;
+    if (px === (S.wfUser || 0)) return;
+    S.wfUser = px;
+    S.layoutKey = "";
+    layout();
+    if (!fromHost) S.heightHooks.forEach(function (fn) { fn(px); });
+  }
+  // bindGrip wires the corner grip: a drag (mouse, finger or pen) or the arrow keys; Home goes back to the default.
+  function bindGrip() {
+    var drag = null;
+    S.panelsEl.addEventListener("pointerdown", function (e) {
+      var gp = e.target && e.target.closest && e.target.closest(".wf-grip");
+      if (!gp) return;
+      var cv = gp.parentNode.querySelector(".bp-wf");
+      drag = { y: e.clientY, h: cv ? cv.getBoundingClientRect().height : WF_DEFAULT_PX, el: gp, id: e.pointerId };
+      try { gp.setPointerCapture(e.pointerId); } catch (x) { /* synthetic events */ }
+      e.preventDefault();
+    });
+    S.panelsEl.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      setWaterfallHeight(drag.h + (e.clientY - drag.y), true);
+    });
+    function end(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      S.heightHooks.forEach(function (fn) { fn(S.wfUser || 0); });
+    }
+    S.panelsEl.addEventListener("pointerup", end);
+    S.panelsEl.addEventListener("pointercancel", end);
+    S.panelsEl.addEventListener("keydown", function (e) {
+      if (!e.target || !e.target.classList || !e.target.classList.contains("wf-grip")) return;
+      var cur = S.wfUser || (e.target.parentNode.querySelector(".bp-wf") || {}).clientHeight || WF_DEFAULT_PX;
+      if (e.key === "ArrowDown") setWaterfallHeight(cur + 20);
+      else if (e.key === "ArrowUp") setWaterfallHeight(cur - 20);
+      else if (e.key === "Home") setWaterfallHeight(0);
+      else return;
+      e.preventDefault();
+    });
+  }
+
   function redrawAll() { S.panels.forEach(function (P) { P.drawn = {}; }); }
   function init() {
     var host = $("panels"), tpl = $("bandPanelTpl");
@@ -1090,6 +1135,7 @@
     S.follow = AB.lsGet("ab-follow") !== "0";
     S.view = new AB.PlotView();
     initBar();
+    bindGrip();
     if (g.ResizeObserver) new g.ResizeObserver(function () { redrawAll(); negotiate(); layout(); }).observe(host);
     g.addEventListener("resize", function () { redrawAll(); negotiate(); layout(); });
     AB.app.onTab(sync);
@@ -1121,6 +1167,8 @@
     select: function (key) { select(key, false); }, selected: function () { return S.sel; },
     setFollow: setFollow, follow: function () { return S.follow; }, FOLLOW_MIN_MS: FOLLOW_MIN_MS,
     setLevels: setLevels, setScale: function (sc) { setScale(sc); }, scale: function () { return { referenceDb: S.scale.referenceDb, rangeDb: S.scale.rangeDb }; },
+    setWaterfallHeight: setWaterfallHeight, waterfallHeight: function () { return S.wfUser || 0; },
+    onWaterfallHeight: function (fn) { S.heightHooks.push(fn); }, WF_DEFAULT_PX: WF_DEFAULT_PX,
     manual: function () { return S.manual; }, onLevels: function (fn) { S.levelHooks.push(fn); }, DEFAULT_SCALE: DEFAULT_SCALE,
     get view() { return S.view; }
   };

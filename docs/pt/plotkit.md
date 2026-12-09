@@ -12,7 +12,7 @@ exibição. As aplicações o usam; nunca o copiam.
 |---|---|
 | `Overlay(arquivos)` | os arquivos web de uma página: os seus compostos com os do kit (veja abaixo) |
 | `Params`, `Frame`, `AppendFrame`, `Pacer` | a consulta de `ws/spectrum`, o quadro binário (cabeçalho de 40 bytes, um byte por bin, reduzido por máximo à largura pedida) e a degradação por passo para clientes lentos |
-| `Display` | a seção de níveis de uma configuração (`levels`, `spectrum_top_db`, `spectrum_range_db`, `waterfall_min_db`, `waterfall_max_db`) com `Validate` |
+| `Display` | a seção de níveis de uma configuração (`levels`, `spectrum_top_db`, `spectrum_range_db`, `waterfall_min_db`, `waterfall_max_db`, `waterfall_height_px`) com `Validate` |
 
 O tratador do WebSocket é da aplicação: só ela sabe de onde vêm os quadros.
 

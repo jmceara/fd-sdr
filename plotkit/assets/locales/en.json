@@ -44,5 +44,7 @@
   "wf.min": "Weak",
   "wf.max": "Strong",
   "wf.min_aria": "Weakest level painted, in dB",
+  "wf.grip": "Drag to resize the waterfall",
+  "wf.grip_aria": "Resize the waterfall",
   "wf.max_aria": "Strongest level painted, in dB"
 }
