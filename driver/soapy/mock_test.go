@@ -103,6 +103,13 @@ func (m *mockLib) writeSetting(_ handle, k, v string) int32 {
 	}
 	return 0
 }
+func (m *mockLib) setAntenna(_ handle, n string) int32 {
+	m.rec("antenna %s", n)
+	if n == "NONE" {
+		return errNotSupp
+	}
+	return 0
+}
 func (m *mockLib) readSetting(_ handle, k string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -265,9 +272,15 @@ func TestSetters(t *testing.T) {
 	_ = d.SetCenter(121500000)
 	_ = d.SetPPM(-3)
 	_ = d.SetBiasTee(true)
-	want := "gainmode true,gainmode false,gain 29.7,gainmode false,element TUNER 20.0,freq 121500000,ppm -3,setting biastee=true"
+	_ = d.SetAntenna("RX")
+	_ = d.WriteSetting("rfnotch_ctrl", "true")
+	want := "gainmode true,gainmode false,gain 29.7,gainmode false,element TUNER 20.0,freq 121500000,ppm -3,setting biastee=true," +
+		"antenna RX,setting rfnotch_ctrl=true"
 	if got := strings.Join(m.log(), ","); got != want {
 		t.Fatalf("calls %s\nwant  %s", got, want)
+	}
+	if err := d.SetAntenna("NONE"); err == nil {
+		t.Fatal("an antenna the module refused was accepted")
 	}
 	if err := d.SetGain(driver.GainSpec{Mode: driver.GainStages, Stages: map[string]float64{"LNA": 1}}); err == nil {
 		t.Fatal("unknown element accepted")

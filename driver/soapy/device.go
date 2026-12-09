@@ -341,6 +341,34 @@ func (d *Device) SetBiasTee(on bool) error {
 	return nil
 }
 
+// SetAntenna selects the named receive antenna or input of the device ("RX", "LNAW", "Hi-Z"...; the module lists
+// its own names). An unknown name is refused by the module.
+func (d *Device) SetAntenna(name string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(); err != nil {
+		return err
+	}
+	if code := d.lib.setAntenna(d.h, name); code != 0 {
+		return d.codeErr("setAntenna "+name, code)
+	}
+	return nil
+}
+
+// WriteSetting writes one module setting (the key=value pairs SoapySDRUtil --probe lists, such as "rfnotch_ctrl"
+// or "direct_samp"). A key the module does not know is ignored by most modules.
+func (d *Device) WriteSetting(key, value string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(); err != nil {
+		return err
+	}
+	if code := d.lib.writeSetting(d.h, key, value); code != 0 {
+		return d.codeErr("writeSetting "+key, code)
+	}
+	return nil
+}
+
 // BiasTee reads the module's setting back (driver.BiasTeeReader). It is what
 // the module reports, which for SoapyRTLSDR is its own copy of the last write.
 func (d *Device) BiasTee() (bool, error) {

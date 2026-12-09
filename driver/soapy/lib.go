@@ -59,6 +59,8 @@ type lib interface {
 	setGainElement(h handle, name string, db float64) int32
 	setFreqCorrection(h handle, ppm float64) int32
 	writeSetting(h handle, key, value string) int32
+	// setAntenna selects the named receive antenna (or input) of channel 0.
+	setAntenna(h handle, name string) int32
 	// readSetting returns the module's value for key; "" = unknown key.
 	readSetting(h handle, key string) string
 	setupStream(h handle, format string) (uintptr, string)
@@ -82,7 +84,7 @@ type reader interface {
 type cLib struct {
 	enumerate_, kwargsListClear, makeStr, unmake_, lastError_, listRates, freqRangeFn,
 	listGains, stringsClear, free, setupStream_, activate_, deactivate_, closeStream_,
-	readStream, setGainMode_, writeSetting_, readSetting_ uintptr
+	readStream, setGainMode_, writeSetting_, readSetting_, setAntenna_ uintptr
 
 	setSampleRateF    func(dev uintptr, dir int32, ch uint64, rate float64) int32
 	setFrequencyF     func(dev uintptr, dir int32, ch uint64, hz float64, args uintptr) int32
@@ -130,6 +132,7 @@ func loadLib(override string) (lib, error) {
 		{Name: "SoapySDRDevice_setGainMode", Fn: &c.setGainMode_},
 		{Name: "SoapySDRDevice_writeSetting", Fn: &c.writeSetting_},
 		{Name: "SoapySDRDevice_readSetting", Fn: &c.readSetting_},
+		{Name: "SoapySDRDevice_setAntenna", Fn: &c.setAntenna_},
 		{Name: "SoapySDRDevice_setSampleRate", Fn: &setRate},
 		{Name: "SoapySDRDevice_setFrequency", Fn: &setFreq},
 		{Name: "SoapySDRDevice_setGain", Fn: &setGain},
@@ -265,6 +268,11 @@ func (c *cLib) setFreqCorrection(h handle, ppm float64) int32 {
 func (c *cLib) writeSetting(h handle, k, v string) int32 {
 	ks, vs := native.CString(k), native.CString(v)
 	return rc(native.Call(c.writeSetting_, uintptr(h), uintptr(unsafe.Pointer(&ks[0])), uintptr(unsafe.Pointer(&vs[0]))))
+}
+
+func (c *cLib) setAntenna(h handle, name string) int32 {
+	s := native.CString(name)
+	return rc(native.Call(c.setAntenna_, uintptr(h), dirRX, 0, uintptr(unsafe.Pointer(&s[0]))))
 }
 
 func (c *cLib) readSetting(h handle, k string) string {
