@@ -69,5 +69,20 @@
   "per.last30": "Últimos 30 días",
   "per.all": "Desde el inicio",
   "per.today_l": "Hoy, {d}",
-  "per.year_l": "Año {y}"
+  "per.year_l": "Año {y}",
+  "sb.nav": "Ajustes",
+  "sb.search_ph": "Buscar ajustes (p. ej.: retención, ganancia, mapa)...",
+  "sb.count": "{n} ajustes encontrados",
+  "sb.none": "Ningún ajuste coincide con \"{q}\".",
+  "sb.idle": "No hay cambios pendientes.",
+  "sb.dirty": "Cambiado, aún no aplicado.",
+  "sb.applied": "Aplicado, no guardado:",
+  "sb.applied_note": "en uso ahora, se pierde al reiniciar.",
+  "sb.cancel": "Cancelar",
+  "sb.apply": "Aplicar",
+  "sb.save": "Guardar",
+  "sb.cancel_title": "Deshace todos los cambios desde el último Guardar",
+  "sb.apply_title": "Usa los cambios ahora, sin guardarlos (al reiniciar vuelve a los ajustes guardados)",
+  "sb.save_title": "Aplica los cambios y los mantiene después de reiniciar",
+  "sb.legend": "Cancelar = deshace desde el último guardado · Aplicar = usa ahora, sin guardar · Guardar = aplica y guarda"
 }

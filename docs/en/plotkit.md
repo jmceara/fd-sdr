@@ -30,8 +30,8 @@ The WebSocket handler itself belongs to the application: only it knows where the
 
 A script or translation key of yours that collides with one of the kit's is an error.
 
-Load order: `plotview.js`, `spectrum.js`, `waterfall.js`, your host script, ..., `levels.js`, `period.js`, then
-Alpine.js.
+Load order: `plotview.js`, `spectrum.js`, `waterfall.js`, your host script, ..., `levels.js`, `period.js`, `setshell.js`,
+then Alpine.js.
 
 ## Host contract
 
@@ -79,3 +79,29 @@ number; its strings are the kit's `per.*` keys and its styles (`.period`, `.cal`
 counter boxes `.counters`, `.counter`, `.fam-h`, `.flabel`, `.since`) come with the kit's style sheet.
 It also needs the CSS variables `--surface2`, `--text`, `--text2`, `--text3`, `--radius`, `--danger`
 and the host classes `.seg2`, `.field`, `.chips`, `.btn.sm`.
+
+## Settings shell (`setshell.js`)
+
+A settings page uses `AB.setshell` to show one panel per area with a navigation beside it (a row of tabs
+when the page is narrower than 900 px), a search over every setting and a sticky bar **Cancel / Apply /
+Save** with its state: *No pending changes*, *Changed, not applied yet* or *Applied, not saved* (in use
+now, lost on restart), and a one-line legend. The page decides what the buttons do and when the form is
+changed; the shell draws and calls.
+
+| Call | What it does |
+|---|---|
+| `AB.setshell.mount(root, o)` | turns the children of `root` with class `set-sec` into panels; returns `{set(dirty, applied), refresh(), go(id), current()}` |
+| a section | `class="card set-sec" data-sec="id" data-ic="icon"`: its first `h3` is the title, its `.desc` the line under it; its settings are the `.field`, `.opt` and `[data-set-item]` elements |
+| a written frame | the page may write `.set-content` (holding the sections) and optionally `.set-head`, `.set-nav`, `.unsaved` itself: then nothing is moved, which keeps the bindings of a framework such as Alpine.js in place |
+| `o.key` | the `AB.lsSet` key where the panel shown is remembered |
+| `o.apply()`, `o.save()`, `o.cancel()` | the buttons (each may return a promise; the bar is busy until it settles) |
+| `AB.setshell.state(dirty, applied)` | `{key, cancel, apply, save}`: the line of the bar and which buttons work |
+| `AB.setshell.matches(text, q)` | the search rule: any case, accents ignored |
+
+A section the page hides itself (the `hidden` attribute or a rule of its own style sheet, such as an
+advanced-only class) is left out of the navigation and of the search; call `refresh()` after showing or
+hiding one, or after a language change (a change of the `class` of `body` refreshes it by itself).
+Its strings are the kit's `sb.*` keys; it uses `AB.t`, `AB.lsGet`, `AB.lsSet`, the CSS variables
+`--surface`, `--surface2`, `--border`, `--accent`, `--text`, `--text2`, `--text3`, `--radius`, `--warn`
+and the host classes `.card`, `.card-h`, `.card-b`, `.btn.sm`, `.btn.primary`, `.small`, `.muted`.
+

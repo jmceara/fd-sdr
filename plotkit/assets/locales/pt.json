@@ -69,5 +69,20 @@
   "per.last30": "Últimos 30 dias",
   "per.all": "Desde o início",
   "per.today_l": "Hoje, {d}",
-  "per.year_l": "Ano {y}"
+  "per.year_l": "Ano {y}",
+  "sb.nav": "Configurações",
+  "sb.search_ph": "Buscar configurações (ex.: retenção, ganho, mapa)...",
+  "sb.count": "{n} configurações encontradas",
+  "sb.none": "Nenhuma configuração corresponde a \"{q}\".",
+  "sb.idle": "Nenhuma alteração pendente.",
+  "sb.dirty": "Alterado, ainda não aplicado.",
+  "sb.applied": "Aplicado, não salvo:",
+  "sb.applied_note": "em uso agora, perdido ao reiniciar.",
+  "sb.cancel": "Cancelar",
+  "sb.apply": "Aplicar",
+  "sb.save": "Salvar",
+  "sb.cancel_title": "Desfaz todas as alterações desde o último Salvar",
+  "sb.apply_title": "Usa as alterações agora, sem salvá-las (reiniciar volta às configurações salvas)",
+  "sb.save_title": "Aplica as alterações e as mantém depois de reiniciar",
+  "sb.legend": "Cancelar = desfaz desde o último salvar · Aplicar = usa agora, sem guardar · Salvar = aplica e guarda"
 }

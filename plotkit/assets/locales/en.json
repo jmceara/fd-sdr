@@ -69,5 +69,20 @@
   "per.last30": "Last 30 days",
   "per.all": "Since the start",
   "per.today_l": "Today, {d}",
-  "per.year_l": "Year {y}"
+  "per.year_l": "Year {y}",
+  "sb.nav": "Settings",
+  "sb.search_ph": "Search settings (e.g. retention, gain, map)...",
+  "sb.count": "{n} matching settings",
+  "sb.none": "No setting matches \"{q}\".",
+  "sb.idle": "No pending changes.",
+  "sb.dirty": "Changed, not applied yet.",
+  "sb.applied": "Applied, not saved:",
+  "sb.applied_note": "in use now, lost on restart.",
+  "sb.cancel": "Cancel",
+  "sb.apply": "Apply",
+  "sb.save": "Save",
+  "sb.cancel_title": "Undo every change since the last Save",
+  "sb.apply_title": "Use the changes now, without saving them (a restart goes back to the saved settings)",
+  "sb.save_title": "Apply the changes and keep them after a restart",
+  "sb.legend": "Cancel = undo since last save · Apply = use now, not kept · Save = apply and keep"
 }

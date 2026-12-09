@@ -31,7 +31,7 @@ O tratador do WebSocket é da aplicação: só ela sabe de onde vêm os quadros.
 Um script ou chave de tradução sua que colida com um do kit é erro.
 
 Ordem de carga: `plotview.js`, `spectrum.js`, `waterfall.js`, o seu script de hospedeiro, ...,
-`levels.js`, `period.js`, depois o Alpine.js.
+`levels.js`, `period.js`, `setshell.js`, depois o Alpine.js.
 
 ## Contrato do hospedeiro
 
@@ -79,3 +79,29 @@ número; os textos são as chaves `per.*` do kit e os estilos (`.period`, `.cal`
 de contador `.counters`, `.counter`, `.fam-h`, `.flabel`, `.since`) vêm com a folha de estilo do kit.
 Precisa também das variáveis CSS `--surface2`, `--text`, `--text2`, `--text3`, `--radius`, `--danger`
 e das classes do hospedeiro `.seg2`, `.field`, `.chips`, `.btn.sm`.
+
+## Moldura de configurações (`setshell.js`)
+
+Uma página de configurações usa `AB.setshell` para mostrar um painel por área com uma navegação ao lado
+(uma fileira de abas quando a página tem menos de 900 px), uma busca em todas as configurações e uma
+barra fixa **Cancelar / Aplicar / Salvar** com o seu estado: *Nenhuma alteração pendente*, *Alterado,
+ainda não aplicado* ou *Aplicado, não salvo* (em uso agora, perdido ao reiniciar), e uma legenda de uma
+linha. A página decide o que os botões fazem e quando o formulário mudou; a moldura desenha e chama.
+
+| Chamada | O que faz |
+|---|---|
+| `AB.setshell.mount(raiz, o)` | transforma os filhos de `raiz` com a classe `set-sec` em painéis; devolve `{set(alterado, aplicado), refresh(), go(id), current()}` |
+| uma seção | `class="card set-sec" data-sec="id" data-ic="ícone"`: o primeiro `h3` é o título, o `.desc` a linha abaixo; as configurações são os elementos `.field`, `.opt` e `[data-set-item]` |
+| uma moldura escrita | a página pode escrever ela mesma `.set-content` (com as seções) e, se quiser, `.set-head`, `.set-nav`, `.unsaved`: então nada é movido, o que mantém no lugar as ligações de um framework como o Alpine.js |
+| `o.key` | a chave de `AB.lsSet` onde o painel mostrado é lembrado |
+| `o.apply()`, `o.save()`, `o.cancel()` | os botões (cada um pode devolver uma promessa; a barra fica ocupada até ela terminar) |
+| `AB.setshell.state(alterado, aplicado)` | `{key, cancel, apply, save}`: a linha da barra e quais botões funcionam |
+| `AB.setshell.matches(texto, q)` | a regra da busca: maiúsculas e acentos ignorados |
+
+Uma seção que a própria página esconde (o atributo `hidden` ou uma regra da sua folha de estilo, como uma
+classe só do modo avançado) fica fora da navegação e da busca; chame `refresh()` depois de mostrar ou
+esconder uma, ou depois de trocar o idioma (uma mudança da `class` do `body` já atualiza sozinha).
+Os textos são as chaves `sb.*` do kit; usa `AB.t`, `AB.lsGet`, `AB.lsSet`, as variáveis CSS
+`--surface`, `--surface2`, `--border`, `--accent`, `--text`, `--text2`, `--text3`, `--radius`, `--warn`
+e as classes do hospedeiro `.card`, `.card-h`, `.card-b`, `.btn.sm`, `.btn.primary`, `.small`, `.muted`.
+

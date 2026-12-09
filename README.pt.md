@@ -26,7 +26,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband).
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
 | `autogain` | ganho inteligente de receptores de 8 bits: move a tabela de ganhos conforme a saturação e o piso de ruído |
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
-| `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário, os ajustes de nível e o filtro de período de uma página de contadores ([contrato](docs/pt/plotkit.md)) |
+| `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário, os ajustes de nível, o filtro de período de uma página de contadores e a moldura de uma página de configurações ([contrato](docs/pt/plotkit.md)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
 
 ## Primeiros comandos
