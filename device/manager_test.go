@@ -638,3 +638,14 @@ func TestLease_BlockDurationSurvivesReconnect(t *testing.T) {
 		t.Fatalf("%d devices, reopened one has %v", n, again.blockDuration())
 	}
 }
+
+func TestExternalClaimBySerial_RegressionOtherDriverAndCase(t *testing.T) {
+	src := &fakeSource{}
+	src.set(unit("c8524e5dca224ad1"))
+	m, _, _ := newManager(t, src)
+	m.SetExternal([]ExternalClaim{{Driver: "airspyhf", Serial: "C8524E5DCA224AD1", Index: -1, Owner: "Datalink"}})
+	m.Discover(context.Background())
+	if e, _ := m.Get("fake:c8524e5dca224ad1"); e.State != Busy || e.Owner != "Datalink" {
+		t.Fatalf("a serial claim must match whatever driver lists the unit, ignoring case: %+v", e)
+	}
+}

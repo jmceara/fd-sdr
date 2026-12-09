@@ -34,11 +34,13 @@ func (c ExternalClaim) matches(e *entry) bool {
 	if drv == "" {
 		drv = "rtlsdr"
 	}
+	if c.Serial != "" {
+		// A serial names the unit whatever driver lists it (the same HF+ is "airspyhf" for one receiver and a
+		// SoapySDR unit for another).
+		return strings.EqualFold(c.Serial, e.Info.Serial)
+	}
 	if drv != e.driver {
 		return false
-	}
-	if c.Serial != "" {
-		return strings.EqualFold(c.Serial, e.Info.Serial)
 	}
 	return c.Index >= 0 && c.Index == e.Index
 }
