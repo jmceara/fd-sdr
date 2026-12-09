@@ -30,8 +30,8 @@ The WebSocket handler itself belongs to the application: only it knows where the
 
 A script or translation key of yours that collides with one of the kit's is an error.
 
-Load order: `plotview.js`, `spectrum.js`, `waterfall.js`, your host script, ..., `levels.js`, `period.js`, `setshell.js`,
-then Alpine.js.
+Load order: `appstyle.js` (before the script that starts your page), `plotview.js`, `spectrum.js`, `waterfall.js`, your
+host script, ..., `levels.js`, `period.js`, `setshell.js`, then Alpine.js.
 
 ## Host contract
 
@@ -98,10 +98,45 @@ changed; the shell draws and calls.
 | `AB.setshell.state(dirty, applied)` | `{key, cancel, apply, save}`: the line of the bar and which buttons work |
 | `AB.setshell.matches(text, q)` | the search rule: any case, accents ignored |
 
+The navigation follows the page layout (`data-layout` of the root element, see below) and changes with it:
+`sidebar` (or none) a column beside the panel, `standard` a row of tabs above it, `accordion` every area as a header
+that opens in place, `hub` a grid of cards (icon, title, description) above the panel, `wizard` numbered steps with
+Previous / Next under the panel. A search shows every matching area in all of them. `AB.setshell.layoutOf(v)` gives
+the style for a layout value.
+
 A section the page hides itself (the `hidden` attribute or a rule of its own style sheet, such as an
 advanced-only class) is left out of the navigation and of the search; call `refresh()` after showing or
 hiding one, or after a language change (a change of the `class` of `body` refreshes it by itself).
 Its strings are the kit's `sb.*` keys; it uses `AB.t`, `AB.lsGet`, `AB.lsSet`, the CSS variables
 `--surface`, `--surface2`, `--border`, `--accent`, `--text`, `--text2`, `--text3`, `--radius`, `--warn`
 and the host classes `.card`, `.card-h`, `.card-b`, `.btn.sm`, `.btn.primary`, `.small`, `.muted`.
+
+## Look of the page (`appstyle.js`)
+
+`AB.appstyle` gives every application the same choices of look: a colour theme (`auto` = follow the system, `dark`,
+`light`, `radar`, `ocean`, `terminal`, `cyberpunk`, `nord`, `forest`, `modern`), a layout (`standard`, `sidebar`,
+`accordion`, `wizard`, `hub`) and a density (`comfortable`, `compact`). They are written on the root element as
+`data-theme` (`light` or `dark`, the family your style sheet knows), `data-palette` (the theme; the kit's style sheet
+holds the palettes beyond light and dark), `data-layout` and `data-density`.
+
+| Call | What it does |
+|---|---|
+| `AB.appstyle.start(prefix)` | applies the look; alone, the choices remembered under `<prefix>-theme`, `<prefix>-layout`, `<prefix>-density` (through `AB.lsGet`) |
+| `AB.appstyle.set(kind, value)` | changes and remembers one (`kind` = `theme`, `layout` or `density`); nothing while hosted |
+| `AB.appstyle.get(kind)` | the value in force |
+| `AB.appstyle.bind(root)` | fills and wires the `select[data-style="theme|layout|density"]` inside `root` (texts: the kit's `look.*` keys) |
+| `AB.appstyle.onChange(fn)` | `fn(kind, value)` after a change, also one that comes from the host |
+| `AB.appstyle.embedded()`, `hosted()` | the address asks for embed mode (`embed=1`); the look comes from a host page |
+
+**Inside a host application.** When the address has `embed=1` and the page is in a same-origin frame, the look is the
+host's: its colour tokens (`--bg`, `--surface`, `--surface2`, `--border`, `--accent`, `--accent2`, `--danger`, `--warn`,
+`--success`, `--text`, `--text2`, `--text3`, `--shadow`, `--radius`, `--radius-lg`) are copied as inline properties,
+`data-theme` is the family of its background, and its `data-layout` and `data-density` attributes are followed. A
+change in the host is followed at once; nothing is remembered, and `set` does nothing. Without a reachable host the
+`theme=light|dark` of the address is used.
+
+**Sidebar layout.** Wrap the page's tabs and pages as `.app-row > .tabs + .app-body`: on a screen at least 900 px wide
+the tabs become a menu beside the content that sticks under the top edge and never scrolls by itself; a narrower
+screen keeps the row of tabs. The other layouts keep the tabs and change only the settings navigation (above).
+**Compact density** tightens the text and the `.card-h`, `.card-b`, `.tabs button` and `.page-head` boxes.
 

@@ -80,7 +80,7 @@ win.window = win;
 vm.createContext(win);
 for (const f of process.argv.slice(2)) vm.runInContext(fs.readFileSync(f, "utf8"), win);
 const names = [];
-for (const n of ["spectrum", "waterfall", "levels", "period", "setshell"]) for (const k of Object.keys(win.AB[n])) names.push(n + "." + k);
+for (const n of ["appstyle", "spectrum", "waterfall", "levels", "period", "setshell"]) for (const k of Object.keys(win.AB[n])) names.push(n + "." + k);
 for (const n of ["PlotView", "viewWindow", "zoomWindow"]) if (win.AB[n]) names.push(n);
 console.log(JSON.stringify(names));
 `
@@ -114,7 +114,8 @@ func TestKitExportsWhatHostsCall(t *testing.T) {
 		"waterfall.setPalette", "waterfall.palette", "waterfall.setRange", "waterfall.range", "waterfall.setBands", "waterfall.bands",
 		"waterfall.setLevelControl", "waterfall.levelControl", "waterfall.onLevels",
 		"levels.apply", "levels.current", "levels.setManual", "levels.save",
-		"period.range", "period.step", "period.defaults", "period.mount", "setshell.state", "setshell.matches", "setshell.mount"} {
+		"period.range", "period.step", "period.defaults", "period.mount", "setshell.state", "setshell.matches", "setshell.mount", "setshell.layoutOf",
+		"appstyle.start", "appstyle.get", "appstyle.set", "appstyle.bind", "appstyle.hosted", "appstyle.embedded", "appstyle.onChange"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("the kit no longer exports AB.%s", want)
 		}

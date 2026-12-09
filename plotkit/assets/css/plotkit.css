@@ -135,3 +135,54 @@ canvas{display:block;width:100%;background:var(--spec-bg)}
   .set-nav button.active{box-shadow:inset 0 -2px 0 var(--accent)}
 }
 @container setshell (max-width:520px){.unsaved .set-legend{text-align:left}.unsaved{padding:8px 10px}.unsaved>.small:first-child{flex-basis:100%}}
+/* the settings navigation by page layout (setshell.js writes data-set-layout; "sidebar" is the column above) */
+.set-shell:not([data-set-layout="sidebar"]) .set-row{flex-direction:column;align-items:stretch;gap:10px}
+.set-shell:not([data-set-layout="sidebar"]) .set-nav{position:static;width:100%}
+.set-shell:not([data-set-layout="sidebar"]) .set-nav .lbl{display:none}
+.set-shell[data-set-layout="standard"] .set-nav{flex-direction:row;flex-wrap:wrap;padding:.35rem}
+.set-shell[data-set-layout="standard"] .set-nav button{width:auto;white-space:nowrap;border-left:0;padding:7px 11px}
+.set-shell[data-set-layout="standard"] .set-nav button.active{box-shadow:inset 0 -2px 0 var(--accent)}
+.set-shell[data-set-layout="accordion"] .set-nav{display:none}
+.set-shell[data-set-layout="accordion"] .set-content{gap:10px}
+.set-sec.set-shut>:not(.card-h){display:none!important}
+.set-shell[data-set-layout="accordion"] .set-sec>.card-h[role="button"]{cursor:pointer}
+.set-shell[data-set-layout="accordion"] .set-sec>.card-h[role="button"]::after{content:"";margin-left:auto;flex:none;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--text3);transition:transform .15s}
+.set-shell[data-set-layout="accordion"] .set-sec>.card-h[aria-expanded="true"]::after{transform:rotate(180deg)}
+.set-shell[data-set-layout="hub"] .set-nav{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;background:none;border:0;padding:0}
+.set-shell[data-set-layout="hub"] .set-nav button{flex-direction:column;align-items:flex-start;gap:6px;border:1px solid var(--border);border-radius:var(--radius-lg,10px);background:var(--surface);padding:12px;white-space:normal}
+.set-shell[data-set-layout="hub"] .set-nav button svg{width:22px;height:22px;color:var(--accent)}
+.set-shell[data-set-layout="hub"] .set-nav button.active{border-color:var(--accent)}
+.set-nav .set-desc{display:block;font-size:11.5px;font-weight:400;color:var(--text3);margin-top:2px}
+.set-shell[data-set-layout="wizard"] .set-nav{flex-direction:row;flex-wrap:wrap;gap:6px;background:none;border:0;padding:0}
+.set-shell[data-set-layout="wizard"] .set-nav button{width:auto;border:1px solid var(--border);border-radius:999px;padding:5px 12px 5px 6px;background:var(--surface);white-space:nowrap}
+.set-shell[data-set-layout="wizard"] .set-nav button.active{border-color:var(--accent)}
+.set-step{display:inline-grid;place-items:center;width:20px;height:20px;flex:none;border-radius:50%;background:var(--surface2);font-size:11px;font-weight:700}
+.set-nav button.active .set-step{background:var(--accent);color:#fff}
+.set-nav button.done .set-step{background:color-mix(in srgb,var(--success,#22c55e) 30%,transparent)}
+.set-foot{display:flex;align-items:center;gap:8px}
+.set-foot[hidden]{display:none}
+/* the look of the page (appstyle.js). Palettes beyond the page's own light and dark: each is a dark family. */
+:root[data-palette="radar"][data-theme]{--bg:#070b11;--surface:#0d1520;--surface2:#111d2e;--border:#1a2d44;--accent:#00b4d8;--accent2:#ff6b35;--danger:#ff4757;--warn:#ffa502;--success:#2ed573;--text:#cdd9e5;--text2:#7a9bb5;--text3:#3d5a73;--shadow:0 4px 32px rgba(0,180,216,.12)}
+:root[data-palette="ocean"][data-theme]{--bg:#080e1e;--surface:#0d1b2a;--surface2:#1b263b;--border:#415a77;--accent:#00b4d8;--accent2:#90e0ef;--danger:#ef4444;--warn:#f59e0b;--success:#22c55e;--text:#e0f2fe;--text2:#8ecae6;--text3:#5f7f8c;--shadow:0 4px 24px rgba(0,180,216,.15)}
+:root[data-palette="terminal"][data-theme]{--bg:#050505;--surface:#0d0d0d;--surface2:#151515;--border:#00aa00;--accent:#00ff00;--accent2:#00cc00;--danger:#ff3333;--warn:#ffff33;--success:#33ff33;--text:#33ff33;--text2:#00cc00;--text3:#008800;--shadow:0 0 15px rgba(0,255,0,.2)}
+:root[data-palette="cyberpunk"][data-theme]{--bg:#120e16;--surface:#1a1525;--surface2:#251f35;--border:#ff0055;--accent:#ff0055;--accent2:#f0e600;--danger:#ff0033;--warn:#f0e600;--success:#00ffcc;--text:#ffffff;--text2:#ff79c6;--text3:#bd93f9;--shadow:0 0 15px rgba(255,0,85,.3)}
+:root[data-palette="nord"][data-theme]{--bg:#2e3440;--surface:#3b4252;--surface2:#434c5e;--border:#4c566a;--accent:#88c0d0;--accent2:#8fbcbb;--danger:#bf616a;--warn:#ebcb8b;--success:#a3be8c;--text:#eceff4;--text2:#d8dee9;--text3:#7b88a1;--shadow:0 4px 24px rgba(0,0,0,.3)}
+:root[data-palette="forest"][data-theme]{--bg:#161e16;--surface:#202b20;--surface2:#293829;--border:#354735;--accent:#76c876;--accent2:#a3d8a3;--danger:#d9534f;--warn:#ebcb8b;--success:#5cb85c;--text:#e2ede2;--text2:#adcfae;--text3:#6b8a6b;--shadow:0 4px 24px rgba(0,0,0,.35)}
+:root[data-palette="modern"][data-theme]{--bg:#0d1117;--surface:#161b22;--surface2:#1c2430;--border:#21262d;--accent:#00bcd4;--accent2:#ff6b35;--danger:#f85149;--warn:#ff6b35;--success:#3fb950;--text:#e6edf3;--text2:#8b949e;--text3:#9aa7b5;--shadow:0 4px 24px rgba(0,0,0,.55)}
+/* Sidebar layout: the page's tabs (.app-row > .tabs) become a menu beside the content on a wide screen; a narrow one
+   keeps the row of tabs. The menu sticks under the top edge and never scrolls by itself. */
+.app-body{min-width:0}
+@media (min-width:900px){
+  :root[data-layout="sidebar"] .app-row{display:flex;gap:18px;align-items:flex-start}
+  :root[data-layout="sidebar"] .app-row>.tabs{flex:none;width:196px;flex-direction:column;gap:2px;margin:0;padding:.5rem;border:1px solid var(--border);border-radius:var(--radius-lg,10px);background:var(--surface);position:sticky;top:8px;overflow:visible}
+  :root[data-layout="sidebar"] .app-row>.tabs button{width:100%;text-align:left;border:0;border-left:3px solid transparent;border-radius:6px;padding:8px 12px;white-space:normal}
+  :root[data-layout="sidebar"] .app-row>.tabs button:hover{background:var(--surface2);color:var(--text)}
+  :root[data-layout="sidebar"] .app-row>.tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 14%,transparent);border-left-color:var(--accent);color:var(--text)}
+  :root[data-layout="sidebar"] .app-row>.app-body{flex:1;min-width:0}
+}
+/* Compact density: tighter text and boxes for small screens */
+:root[data-density="compact"] body{font-size:13px}
+:root[data-density="compact"] .card-h{padding-top:8px;padding-bottom:8px}
+:root[data-density="compact"] .card-b{padding:10px 12px}
+:root[data-density="compact"] .tabs button{padding:6px 10px}
+:root[data-density="compact"] .page-head{margin-bottom:8px}

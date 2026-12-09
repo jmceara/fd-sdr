@@ -3,7 +3,8 @@
 // binary spectrum frame they read and the display settings (levels) they keep. It also holds the
 // period filter of the pages that show counters (js/period.js), so every application picks a period
 // the same way, and the shell of their settings pages (js/setshell.js: panels by area, search and the
-// Cancel / Apply / Save bar).
+// Cancel / Apply / Save bar), and the look of the page (js/appstyle.js: colour theme, layout and density, chosen
+// by the user or followed from a host page that embeds it).
 //
 // A page uses it by composing its own files with the kit's (Overlay). What the page must provide to the
 // scripts (the host contract) is listed in docs/en/plotkit.md. The kit holds nothing of any product:
@@ -25,7 +26,7 @@ import (
 var embedded embed.FS
 
 // Scripts are the kit's script files, in the order a page loads them.
-var Scripts = []string{"js/plotview.js", "js/spectrum.js", "js/waterfall.js", "js/levels.js", "js/period.js", "js/setshell.js"}
+var Scripts = []string{"js/appstyle.js", "js/plotview.js", "js/spectrum.js", "js/waterfall.js", "js/levels.js", "js/period.js", "js/setshell.js"}
 
 // Locales are the languages the kit is translated into.
 var Locales = []string{"en", "pt", "es"}

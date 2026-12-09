@@ -29,6 +29,7 @@ eq(S.matches("Keep messages for 30 days", "RETENTION"), false, "no match");
 eq(S.matches("Retenção das mensagens", "retencao"), true, "accents and case are ignored");
 eq(S.matches("Watch emergency 121.500 MHz", "121.5"), true, "a value is found too");
 eq(S.matches("anything", "   "), true, "an empty search matches everything");
+eq([S.layoutOf("hub"), S.layoutOf(null), S.layoutOf("bogus")], ["hub", "sidebar", "sidebar"], "the navigation follows a known layout");
 eq(S.ICONS.includes("gear") && S.ICONS.includes("warn"), true, "the icon names are listed");
 console.log("ok");
 `

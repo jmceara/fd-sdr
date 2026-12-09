@@ -30,8 +30,8 @@ O tratador do WebSocket é da aplicação: só ela sabe de onde vêm os quadros.
 
 Um script ou chave de tradução sua que colida com um do kit é erro.
 
-Ordem de carga: `plotview.js`, `spectrum.js`, `waterfall.js`, o seu script de hospedeiro, ...,
-`levels.js`, `period.js`, `setshell.js`, depois o Alpine.js.
+Ordem de carga: `appstyle.js` (antes do script que inicia a sua página), `plotview.js`, `spectrum.js`,
+`waterfall.js`, o seu script de hospedeiro, ..., `levels.js`, `period.js`, `setshell.js`, depois o Alpine.js.
 
 ## Contrato do hospedeiro
 
@@ -98,6 +98,12 @@ linha. A página decide o que os botões fazem e quando o formulário mudou; a m
 | `AB.setshell.state(alterado, aplicado)` | `{key, cancel, apply, save}`: a linha da barra e quais botões funcionam |
 | `AB.setshell.matches(texto, q)` | a regra da busca: maiúsculas e acentos ignorados |
 
+A navegação segue o layout da página (`data-layout` do elemento raiz, veja abaixo) e muda com ele: `sidebar` (ou
+nenhum) uma coluna ao lado do painel, `standard` uma linha de abas acima dele, `accordion` cada área como um cabeçalho
+que abre no lugar, `hub` uma grade de cartões (ícone, título, descrição) acima do painel, `wizard` passos numerados com
+Anterior / Próximo abaixo do painel. Uma busca mostra todas as áreas que casam em todos eles.
+`AB.setshell.layoutOf(v)` dá o estilo de um valor de layout.
+
 Uma seção que a própria página esconde (o atributo `hidden` ou uma regra da sua folha de estilo, como uma
 classe só do modo avançado) fica fora da navegação e da busca; chame `refresh()` depois de mostrar ou
 esconder uma, ou depois de trocar o idioma (uma mudança da `class` do `body` já atualiza sozinha).
@@ -105,3 +111,31 @@ Os textos são as chaves `sb.*` do kit; usa `AB.t`, `AB.lsGet`, `AB.lsSet`, as v
 `--surface`, `--surface2`, `--border`, `--accent`, `--text`, `--text2`, `--text3`, `--radius`, `--warn`
 e as classes do hospedeiro `.card`, `.card-h`, `.card-b`, `.btn.sm`, `.btn.primary`, `.small`, `.muted`.
 
+## Aparência da página (`appstyle.js`)
+
+`AB.appstyle` dá a todas as aplicações as mesmas escolhas de aparência: um tema de cores (`auto` = seguir o sistema,
+`dark`, `light`, `radar`, `ocean`, `terminal`, `cyberpunk`, `nord`, `forest`, `modern`), um layout (`standard`,
+`sidebar`, `accordion`, `wizard`, `hub`) e uma densidade (`comfortable`, `compact`). Elas vão para o elemento raiz como
+`data-theme` (`light` ou `dark`, a família que a sua folha de estilo conhece), `data-palette` (o tema; a folha de estilo
+do kit tem as paletas além de claro e escuro), `data-layout` e `data-density`.
+
+| Chamada | O que faz |
+|---|---|
+| `AB.appstyle.start(prefixo)` | aplica a aparência; sozinha, as escolhas guardadas em `<prefixo>-theme`, `<prefixo>-layout`, `<prefixo>-density` (via `AB.lsGet`) |
+| `AB.appstyle.set(tipo, valor)` | muda e guarda uma (`tipo` = `theme`, `layout` ou `density`); nada enquanto hospedada |
+| `AB.appstyle.get(tipo)` | o valor em vigor |
+| `AB.appstyle.bind(raiz)` | preenche e liga os `select[data-style="theme|layout|density"]` dentro de `raiz` (textos: as chaves `look.*` do kit) |
+| `AB.appstyle.onChange(fn)` | `fn(tipo, valor)` depois de uma mudança, inclusive uma que vem do hospedeiro |
+| `AB.appstyle.embedded()`, `hosted()` | o endereço pede o modo embutido (`embed=1`); a aparência vem de uma página hospedeira |
+
+**Dentro de uma aplicação hospedeira.** Quando o endereço tem `embed=1` e a página está num frame da mesma origem, a
+aparência é a do hospedeiro: os tokens de cor dele (`--bg`, `--surface`, `--surface2`, `--border`, `--accent`,
+`--accent2`, `--danger`, `--warn`, `--success`, `--text`, `--text2`, `--text3`, `--shadow`, `--radius`, `--radius-lg`)
+são copiados como propriedades inline, `data-theme` é a família do fundo dele e os atributos `data-layout` e
+`data-density` dele são seguidos. Uma mudança no hospedeiro é seguida na hora; nada é guardado e `set` não faz nada. Sem
+hospedeiro alcançável, vale o `theme=light|dark` do endereço.
+
+**Layout Sidebar.** Envolva as abas e as páginas como `.app-row > .tabs + .app-body`: numa tela de pelo menos 900 px as
+abas viram um menu ao lado do conteúdo que gruda sob a borda de cima e nunca rola sozinho; uma tela mais estreita mantém
+a linha de abas. Os outros layouts mantêm as abas e mudam só a navegação das configurações (acima). **Densidade
+compacta** aperta o texto e as caixas `.card-h`, `.card-b`, `.tabs button` e `.page-head`.

@@ -11,6 +11,7 @@
  *
  *   AB.setshell.state(dirty, applied)  {key, cancel, apply, save}: the line of the bar and which buttons work (pure)
  *   AB.setshell.matches(text, q)       true when a setting's text holds the search (any case, accents ignored) (pure)
+ *   AB.setshell.layoutOf(v)            the navigation style of a page layout; "sidebar" when it names none (pure)
  *   AB.setshell.ICONS                  the icon names a section may ask for (data-ic)
  *   AB.setshell.mount(root, o)         turns the sections of root into the shell. A section is an element with class
  *                                      "set-sec", data-sec="id" and optionally data-ic="icon"; its first h3 is the title
@@ -24,6 +25,11 @@
  *
  * It reads AB.t, AB.lsGet and AB.lsSet (the host contract). A section the page hides itself (the hidden attribute or a
  * rule of its own style sheet) is left out of the navigation and of the search.
+ *
+ * The navigation follows the layout of the page (data-layout of the root element, see appstyle.js), and changes with
+ * it: "sidebar" a column beside the panel, "standard" a row of tabs above it, "accordion" every area as a header that
+ * opens in place, "hub" a grid of cards above the panel, "wizard" numbered steps with Previous / Next. A search shows
+ * every matching area in all of them.
  */
 (function (g) {
   "use strict";
@@ -78,6 +84,10 @@
       (ICONS[name] || ICONS.gear) + "</svg>";
   }
   var SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+  var LAYOUTS = ["standard", "sidebar", "accordion", "wizard", "hub"];
+
+  // layoutOf: the navigation style for a page layout (the sidebar one when the page names none).
+  function layoutOf(v) { return LAYOUTS.indexOf(v) >= 0 ? v : "sidebar"; }
 
   function mount(root, o) {
     o = o || {};
@@ -118,7 +128,13 @@
       }
     });
     content.appendChild(none);
+    // Previous / Next of the wizard layout
+    var foot = d.createElement("div");
+    foot.className = "set-foot";
+    foot.hidden = true;
+    content.appendChild(foot);
     var input = head.querySelector("input"), count = head.querySelector(".set-count");
+    function layout() { return layoutOf(d.documentElement && d.documentElement.getAttribute("data-layout")); }
 
     function title(s) { var h = s.querySelector("h3"); return h ? h.textContent.trim() : s.getAttribute("data-sec"); }
     // shown: the sections the page itself does not hide (its own hidden attribute or style rules)
@@ -141,28 +157,46 @@
     }
 
     function draw() {
-      var vis = shown(), q = input.value.trim(), list = [], total = 0;
+      var vis = shown(), q = input.value.trim(), list = [], total = 0, lay = layout();
+      root.setAttribute("data-set-layout", lay);
       if (!vis.some(function (s) { return s.getAttribute("data-sec") === cur; })) cur = vis.length ? vis[0].getAttribute("data-sec") : "";
       secs.forEach(function (s) {
         var on = vis.indexOf(s) >= 0, n = 0, all = !q || matches(title(s) + " " + ((s.querySelector(".desc") || {}).textContent || ""), q);
+        var mine = s.getAttribute("data-sec") === cur;
         items(s).forEach(function (el) {
           var hit = !!q && matches(el.textContent, q);
           el.classList.toggle("set-miss", !!q && !all && !hit);
           el.classList.toggle("set-hit", hit);
           if (hit) n++;
         });
-        var show = on && (q ? all || n > 0 : s.getAttribute("data-sec") === cur);
+        // the accordion keeps every area on the page, the others closed down to their header
+        var show = on && (q ? all || n > 0 : lay === "accordion" || mine);
         s.classList.toggle("set-off", !show);
-        if (on && (!q || all || n > 0)) list.push({ id: s.getAttribute("data-sec"), ic: s.getAttribute("data-ic"), title: title(s), n: n });
+        s.classList.toggle("set-shut", !q && lay === "accordion" && !mine);
+        var h = s.querySelector(".card-h");
+        if (h) {
+          if (!q && lay === "accordion") { h.setAttribute("role", "button"); h.setAttribute("tabindex", "0"); h.setAttribute("aria-expanded", String(mine)); }
+          else { h.removeAttribute("role"); h.removeAttribute("tabindex"); h.removeAttribute("aria-expanded"); }
+        }
+        if (on && (!q || all || n > 0)) list.push({ id: s.getAttribute("data-sec"), ic: s.getAttribute("data-ic"), title: title(s), desc: ((s.querySelector(".desc") || {}).textContent || "").trim(), n: n });
         if (show) total += n;
       });
-      nav.innerHTML = '<span class="lbl">' + esc(t("sb.nav")) + "</span>" + list.map(function (x) {
-        return '<button type="button" data-set-go="' + esc(x.id) + '"' + (!q && x.id === cur ? ' class="active" aria-current="true"' : "") + ">" + icon(x.ic) +
-          "<span>" + esc(x.title) + "</span>" + (q ? '<span class="n">' + x.n + "</span>" : "") + "</button>";
+      var at = -1;
+      list.forEach(function (x, i) { if (x.id === cur) at = i; });
+      nav.innerHTML = '<span class="lbl">' + esc(t("sb.nav")) + "</span>" + list.map(function (x, i) {
+        var mark = lay === "wizard" && !q ? '<span class="set-step">' + (i < at ? "&#10003;" : String(i + 1)) + "</span>" : icon(x.ic);
+        var cls = (!q && x.id === cur ? "active" : "") + (lay === "wizard" && !q && i < at ? " done" : "");
+        return '<button type="button" data-set-go="' + esc(x.id) + '"' + (cls.trim() ? ' class="' + cls.trim() + '"' : "") + (!q && x.id === cur ? ' aria-current="true"' : "") + ">" + mark +
+          "<span>" + esc(x.title) + (lay === "hub" && x.desc ? '<small class="set-desc">' + esc(x.desc) + "</small>" : "") + "</span>" + (q ? '<span class="n">' + x.n + "</span>" : "") + "</button>";
       }).join("");
       // a narrow page lays the navigation out as one scrolling row: keep the current area in sight
       var on = nav.querySelector(".active");
       if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.offsetLeft - nav.offsetLeft - 8);
+      foot.hidden = !(lay === "wizard" && !q && list.length > 1);
+      foot.innerHTML = foot.hidden ? "" :
+        '<button type="button" class="btn sm" data-set-go="' + esc((list[at - 1] || list[0]).id) + '"' + (at <= 0 ? " disabled" : "") + ">" + esc(t("sb.prev")) + "</button>" +
+        '<span class="sp" style="flex:1"></span>' +
+        '<button type="button" class="btn sm primary" data-set-go="' + esc((list[at + 1] || list[list.length - 1]).id) + '"' + (at >= list.length - 1 ? " disabled" : "") + ">" + esc(t("sb.next")) + "</button>";
       none.hidden = !(q && !list.length);
       none.innerHTML = '<div class="card-b muted">' + esc(t("sb.none", { q: q })) + "</div>";
       count.textContent = q ? t("sb.count", { n: total }) : "";
@@ -210,8 +244,29 @@
       var b = e.target.closest ? e.target.closest("[data-set-act]") : null;
       if (b && !b.disabled) run(o[b.getAttribute("data-set-act")]);
     });
-    // Advanced mode and similar switches of the page show or hide whole sections
-    try { new g.MutationObserver(draw).observe(d.body, { attributes: true, attributeFilter: ["class"] }); } catch (e) { /* refresh() still works */ }
+    foot.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-set-go]") : null;
+      if (b && !b.disabled) {
+        go(b.getAttribute("data-set-go"));
+        if (root.scrollIntoView) root.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+    });
+    // the accordion: a closed area opens when its header is clicked (or Enter / Space on it)
+    function openFrom(e) {
+      if (layout() !== "accordion" || input.value.trim()) return;
+      var h = e.target.closest ? e.target.closest(".card-h") : null, s = h && h.parentElement;
+      if (!s || secs.indexOf(s) < 0 || !s.classList.contains("set-shut")) return;
+      if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      go(s.getAttribute("data-sec"));
+    }
+    content.addEventListener("click", openFrom);
+    content.addEventListener("keydown", openFrom);
+    // Advanced mode and similar switches of the page show or hide whole sections; the layout changes the navigation
+    try {
+      new g.MutationObserver(draw).observe(d.body, { attributes: true, attributeFilter: ["class"] });
+      new g.MutationObserver(draw).observe(d.documentElement, { attributes: true, attributeFilter: ["data-layout"] });
+    } catch (e) { /* refresh() still works */ }
     draw();
 
     return {
@@ -222,5 +277,5 @@
     };
   }
 
-  AB.setshell = { state: state, matches: matches, mount: mount, ICONS: Object.keys(ICONS) };
+  AB.setshell = { state: state, matches: matches, mount: mount, layoutOf: layoutOf, ICONS: Object.keys(ICONS) };
 })(window);
