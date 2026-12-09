@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jmceara/fd-sdr/driver"
 )
@@ -37,7 +38,7 @@ func (c ExternalClaim) matches(e *entry) bool {
 		return false
 	}
 	if c.Serial != "" {
-		return c.Serial == e.Info.Serial
+		return strings.EqualFold(c.Serial, e.Info.Serial)
 	}
 	return c.Index >= 0 && c.Index == e.Index
 }

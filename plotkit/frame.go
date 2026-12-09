@@ -50,7 +50,10 @@ type Frame struct {
 	CentreHz float64
 	SpanHz   float64
 	NoiseDB  float32
-	Bins     []byte // lowest frequency first
+	// ShiftDB is added to the default floor of the quantised levels (0 = the default): a very quiet source (an HF
+	// receiver's spectrum is far below -120 dBFS per bin) is quantised lower so it does not clamp to the bottom.
+	ShiftDB float32
+	Bins    []byte // lowest frequency first
 }
 
 // AppendFrame appends the binary frame of f for device devIdx with at most width bins. Bins are
@@ -68,7 +71,7 @@ func AppendFrame(dst []byte, f Frame, devIdx uint16, width int) []byte {
 	binary.LittleEndian.PutUint64(hdr[8:], math.Float64bits(f.CentreHz))
 	binary.LittleEndian.PutUint64(hdr[16:], math.Float64bits(f.SpanHz))
 	binary.LittleEndian.PutUint32(hdr[24:], uint32(out))
-	binary.LittleEndian.PutUint32(hdr[28:], math.Float32bits(spectrum.FloorDB))
+	binary.LittleEndian.PutUint32(hdr[28:], math.Float32bits(spectrum.FloorDB+f.ShiftDB))
 	binary.LittleEndian.PutUint32(hdr[32:], math.Float32bits(spectrum.StepDB))
 	binary.LittleEndian.PutUint32(hdr[36:], math.Float32bits(f.NoiseDB))
 	dst = append(dst, hdr[:]...)
