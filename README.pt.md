@@ -33,6 +33,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 
 ```bash
 go run ./cmd/sdrprobe -list                       # receptores encontrados neste computador
+go run ./cmd/sdrprobe -doctor                     # por que nenhum dongle aparece: biblioteca, driver USB, regras de acesso
 go run ./cmd/sdrprobe -freq 125 -seconds 10       # lê 10 s do primeiro RTL-SDR
 go run ./cmd/iqrec -freq 125 -seconds 5 -out captura.cu8
 go test ./...                                     # não precisa de rádio

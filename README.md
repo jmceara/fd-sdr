@@ -33,6 +33,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 
 ```bash
 go run ./cmd/sdrprobe -list                       # receivers found on this computer
+go run ./cmd/sdrprobe -doctor                     # why no dongle is found: library, USB driver, access rules
 go run ./cmd/sdrprobe -freq 125 -seconds 10       # read 10 s from the first RTL-SDR
 go run ./cmd/iqrec -freq 125 -seconds 5 -out capture.cu8
 go test ./...                                     # no radio needed

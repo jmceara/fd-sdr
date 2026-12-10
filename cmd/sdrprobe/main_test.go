@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/jmceara/fd-sdr/driver"
@@ -96,5 +97,20 @@ func TestSpectrum_ToneStandsAboveFloor(t *testing.T) {
 	}
 	if _, err := parseFreqs("x"); err == nil {
 		t.Fatal("bad frequency accepted")
+	}
+}
+
+func TestDoctorPrintsAReportAndNeverPanicsWithoutLibraries(t *testing.T) {
+	var b strings.Builder
+	code := doctor(&b, t.TempDir(), false, false) // a folder with no library in it
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(b.String(), "SDR diagnostic") || !strings.Contains(b.String(), "Nothing was installed or changed") {
+		t.Fatal(b.String())
+	}
+	b.Reset()
+	if doctor(&b, "", true, true); !strings.Contains(b.String(), `"items"`) {
+		t.Fatal(b.String())
 	}
 }

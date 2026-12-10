@@ -317,3 +317,6 @@ func cleanText(s string) string {
 	}
 	return strings.TrimSpace(b.String())
 }
+
+// LibSpec describes the native library of this driver (its file names per operating system), for the diagnostics.
+func LibSpec() native.Spec { return libSpec }

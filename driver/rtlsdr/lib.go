@@ -318,3 +318,6 @@ func (r *cReader) read(buf []byte) (int, int32) {
 	code := rc(native.CallArgs(r.fn, r.args))
 	return int(r.nRead), code
 }
+
+// LibSpec describes the native library of this driver (its file names per operating system), for the diagnostics.
+func LibSpec() native.Spec { return libSpec }

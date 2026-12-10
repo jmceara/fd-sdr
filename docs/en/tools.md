@@ -13,6 +13,19 @@ go run ./cmd/sdrprobe -testmode -seconds 30        # RTL-SDR: a counter that rev
 go run ./cmd/sdrprobe -freq 125 -levels 124.8,125.3
 ```
 
+### `-doctor`: no dongle found?
+
+```bash
+sdrprobe -doctor            # add -v for every place searched, -json for a machine-readable report
+```
+
+It only reads: it installs and changes nothing and never streams from a dongle. In the order things go wrong it checks that
+the program is 64-bit; that the vendor library is where it is looked for, is the right architecture and loads; the USB driver
+bound to each dongle (Windows: it must be **WinUSB** on interface 0 — install it with [Zadig](https://zadig.akeo.ie/);
+Linux: no television (DVB-T) driver holding it and a USB access rule); and what each driver then lists. Every problem comes
+with the steps to fix it. The exit code is 1 when something stops a wanted dongle from working. The report shows dongle serial
+numbers: check them before pasting it in public.
+
 Other options: `-list`, `-levels`, `-testmode`, `-sync`, `-block`, `-format`, `-biascycle`.
 
 ## iqrec

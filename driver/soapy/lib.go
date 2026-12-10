@@ -329,3 +329,6 @@ func (r *cReader) read(buf []byte, bps, timeoutUs int) int32 {
 	r.args[6] = uintptr(timeoutUs)
 	return rc(native.CallArgs(r.fn, r.args))
 }
+
+// LibSpec describes the native library of this driver (its file names per operating system), for the diagnostics.
+func LibSpec() native.Spec { return libSpec }

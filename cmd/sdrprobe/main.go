@@ -3,6 +3,7 @@
 // tool.
 //
 //	sdrprobe -list
+//	sdrprobe -doctor [-v] [-json]   why no dongle is found: library, USB driver, access rules (reads only, changes nothing)
 //	sdrprobe -driver rtlsdr -seconds 30 -rate 2048000 [-serial S] [-testmode] [-sync]
 //	sdrprobe -driver airspy -seconds 30 -rate 3000000 -gain idx:10 [-format cf32]
 //	sdrprobe -driver airspyhf -seconds 600 -rate 768000 -freq 8.942
@@ -16,12 +17,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/jmceara/fd-sdr/diag"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/airspy"
 	"github.com/jmceara/fd-sdr/driver/airspyhf"
@@ -131,6 +134,9 @@ func parseGain(s string) (driver.GainSpec, error) {
 func main() {
 	var o options
 	listOnly := flag.Bool("list", false, "list the devices of every driver and exit")
+	doctorOnly := flag.Bool("doctor", false, "diagnose why no dongle is found (library, USB driver, access rules) and exit; changes nothing")
+	verbose := flag.Bool("v", false, "with -doctor: every place searched for a library and the environment")
+	asJSON := flag.Bool("json", false, "with -doctor: print the report as JSON")
 	flag.StringVar(&o.driver, "driver", "rtlsdr", "driver: "+strings.Join(driverNames(), ", "))
 	flag.StringVar(&o.lib, "lib", "", "native library override (file or directory)")
 	flag.StringVar(&o.serial, "serial", "", "device serial (default: -index)")
@@ -172,6 +178,9 @@ func main() {
 		}
 		return
 	}
+	if *doctorOnly {
+		os.Exit(doctor(os.Stdout, o.lib, *verbose, *asJSON))
+	}
 	if *listOnly {
 		os.Exit(list(o.lib))
 	}
@@ -179,6 +188,22 @@ func main() {
 		fmt.Fprintln(os.Stderr, "sdrprobe:", err)
 		os.Exit(1)
 	}
+}
+
+// doctor prints the diagnostic report; the exit code is 1 when something stops a dongle from working.
+func doctor(w io.Writer, lib string, verbose, asJSON bool) int {
+	r := diag.Run(context.Background(), diag.Options{Lib: lib, Verbose: verbose})
+	if asJSON {
+		if err := r.WriteJSON(w); err != nil {
+			return 1
+		}
+	} else {
+		r.WriteText(w)
+	}
+	if r.Failed() {
+		return 1
+	}
+	return 0
 }
 
 func driverNames() []string {
