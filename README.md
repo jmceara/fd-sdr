@@ -39,6 +39,19 @@ go run ./cmd/iqrec -freq 125 -seconds 5 -out capture.cu8
 go test ./...                                     # no radio needed
 ```
 
+## Troubleshooting: diagnostic commands
+
+| Command | What it does |
+|---|---|
+| `sdrprobe -list` | Lists the receivers of every driver and exits. |
+| `sdrprobe -doctor` | Explains why no dongle is found and **only reads**: 64-bit program, library present with the right architecture and loading, USB driver (Windows: **WinUSB** on interface 0, installed with [Zadig](https://zadig.akeo.ie/); Linux: no DVB-T television driver holding the dongle, access rule) and what each driver lists, with the steps to fix each problem. Exit code 1 when something stops a wanted dongle. |
+| `sdrprobe -doctor -v` | Also lists every place searched for a library, and the environment. |
+| `sdrprobe -doctor -json` | The same report as JSON (it shows dongle serial numbers: check before pasting it in public). |
+| `sdrprobe -lib <file or folder>` | Use a library that is not in the usual places. |
+| `sdrprobe -h`, `iqrec -h` | Every option, with examples. |
+
+The same report is in Go as the package `diag` (`diag.Run`), for a host application that wants to offer it.
+
 ## Sharing a device inside one process
 
 Package `share` is a small neutral contract: a provider that owns an open dongle answers a request (frequencies) with an

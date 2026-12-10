@@ -39,6 +39,19 @@ go run ./cmd/iqrec -freq 125 -seconds 5 -out captura.cu8
 go test ./...                                     # não precisa de rádio
 ```
 
+## Diagnóstico: comandos para achar problemas
+
+| Comando | O que faz |
+|---|---|
+| `sdrprobe -list` | Lista os receptores de todos os drivers e sai. |
+| `sdrprobe -doctor` | Explica por que nenhum dongle aparece e **só lê**: programa de 64 bits, biblioteca presente, com a arquitetura certa e carregando, driver USB (Windows: **WinUSB** na interface 0, instalado com o [Zadig](https://zadig.akeo.ie/); Linux: sem o driver de TV DVB-T segurando o dongle, regra de acesso) e o que cada driver lista, com os passos para corrigir cada problema. Código de saída 1 quando algo impede um dongle desejado. |
+| `sdrprobe -doctor -v` | Mostra também todos os lugares procurados para a biblioteca e o ambiente. |
+| `sdrprobe -doctor -json` | O mesmo relatório em JSON (traz números de série: confira antes de colar em público). |
+| `sdrprobe -lib <arquivo ou pasta>` | Usa uma biblioteca que não está nos lugares usuais. |
+| `sdrprobe -h`, `iqrec -h` | Todas as opções, com exemplos. |
+
+O mesmo relatório existe em Go como o pacote `diag` (`diag.Run`), para uma aplicação hospedeira que queira oferecê-lo.
+
 ## Dividir um dispositivo dentro de um processo
 
 O pacote `share` é um contrato neutro e pequeno: um provedor que tem um dongle aberto responde a um pedido (frequências)
