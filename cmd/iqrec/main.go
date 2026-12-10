@@ -65,6 +65,23 @@ func main() {
 	flag.StringVar(&o.out, "out", "", "output file; the extension sets the format (.cu8, .cs16, .cf32); default capture.<native format>")
 	flag.BoolVar(&o.biasTee, "biastee", false, "power the antenna port while recording (default off)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Usage = func() {
+		fmt.Fprint(flag.CommandLine.Output(), `iqrec: records seconds of raw IQ from a receiver into a sample file plus its JSON sidecar, to replay later.
+
+Usage:
+  iqrec [options]
+
+Examples:
+  iqrec -driver rtlsdr -freq 119.65 -rate 2048000 -gain 30 -seconds 10 -out tower.cu8
+  iqrec -driver rtltcp -addr rtl_tcp://pi.local:1234 -freq 125 -seconds 30 -out remote.cu8
+  iqrec -driver fake -seconds 1 -out synthetic.cu8
+
+No dongle found? Run: sdrprobe -doctor
+
+Options:
+`)
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("iqrec", version.String())

@@ -155,6 +155,24 @@ func main() {
 	biasCycle := flag.Bool("biascycle", false, "switch the antenna feed on then off, print the result and read-back, exit (leaves it off)")
 	levels := flag.String("levels", "", "MHz list inside the captured band, e.g. 119.55,119.75: print averaged/peak level vs the floor (costs CPU)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Usage = func() {
+		fmt.Fprint(flag.CommandLine.Output(), `sdrprobe: lists SDR receivers, measures a read and explains why none is found.
+
+Usage:
+  sdrprobe -list                       list the receivers of every driver and exit
+  sdrprobe -doctor [-v] [-json]        no dongle found? explains why: library, USB driver (WinUSB on Windows),
+                                       access rules; reads only and changes nothing
+  sdrprobe [-driver d] [options]       read from one receiver and print the rate, drops and CPU (default command)
+
+Examples:
+  sdrprobe -driver rtlsdr -freq 125 -rate 2048000 -seconds 30
+  sdrprobe -driver airspy -rate 3000000 -gain idx:10 -format cf32
+  sdrprobe -freq 119.65 -levels 119.55,119.75
+
+Options:
+`)
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("sdrprobe", version.String())
