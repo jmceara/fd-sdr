@@ -84,6 +84,22 @@ func TestWindows_DriverProblemCode(t *testing.T) {
 	has(t, run(t, windows(dongle+"|WinUSB|10\n"), rtlProbe(found())), Fail, "driver problem (code 10)")
 }
 
+// TestWindows_ProblemCodeOnInterfaceOneIsIgnored_Regression2026: interface 1 of an RTL-SDR never carries the radio and
+// has no driver (code 28) on a healthy computer; only interface 0 and a dongle that is a single node count.
+func TestWindows_ProblemCodeOnInterfaceOneIsIgnored_Regression2026(t *testing.T) {
+	out := `USB\VID_0BDA&PID_2838\00000001|usbccgp|0` + "\n" +
+		`USB\VID_0BDA&PID_2838&MI_00\1|WinUSB|0` + "\n" +
+		`USB\VID_0BDA&PID_2838&MI_01\1||28` + "\n"
+	r := run(t, windows(out), rtlProbe(found(driver.Info{Driver: "rtlsdr", ID: "rtl-1", Serial: "00000001", Name: "RTL2838UHIDIR"})))
+	has(t, r, OK, "uses the WinUSB driver")
+	if r.Failed() {
+		t.Fatalf("a healthy dongle must not fail: %+v", r.Items)
+	}
+	// the same code on interface 0 is a real problem
+	bad := `USB\VID_0BDA&PID_2838&MI_00\1|WinUSB|28` + "\n"
+	has(t, run(t, windows(bad), rtlProbe(found())), Fail, "driver problem (code 28)")
+}
+
 func TestLibraryMissingIsFailForTheWantedDriverOnly(t *testing.T) {
 	r := Run(context.Background(), Options{System: windows(""),
 		Probes: []Probe{rtlProbe(missing), {Name: "airspy", Label: "Airspy", USB: []string{"1d50:60a1"}, Spec: native.Spec{Name: "libairspy"}, List: missing}}})

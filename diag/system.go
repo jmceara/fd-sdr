@@ -185,6 +185,19 @@ func parseWindowsNodes(out string, ids []string) []USBNode {
 // winUSBProblems returns the nodes that carry the radio and have another driver than WinUSB. A composite dongle
 // shows a parent node (usbccgp) and one node per interface; only interface 0 carries the radio.
 func winUSBProblems(nodes []USBNode) []USBNode {
+	var bad []USBNode
+	for _, n := range radioNodes(nodes) {
+		if !strings.EqualFold(n.Service, "WinUSB") {
+			bad = append(bad, n)
+		}
+	}
+	return bad
+}
+
+// radioNodes are the nodes that matter for the radio: interface 0 of a composite dongle (the parent and the other
+// interfaces, which never carry the radio and may have no driver at all, are left out) plus any dongle that is a
+// single node. Without a composite dongle that is every node.
+func radioNodes(nodes []USBNode) []USBNode {
 	relevant := nodes
 	var first []USBNode
 	for _, n := range nodes {
@@ -200,13 +213,7 @@ func winUSBProblems(nodes []USBNode) []USBNode {
 			}
 		}
 	}
-	var bad []USBNode
-	for _, n := range relevant {
-		if !strings.EqualFold(n.Service, "WinUSB") {
-			bad = append(bad, n)
-		}
-	}
-	return bad
+	return relevant
 }
 
 const sysUSB = "/sys/bus/usb/devices"

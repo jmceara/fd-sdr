@@ -239,7 +239,7 @@ func driverItems(s System, p Probe, mine []USBNode, add func(Item)) {
 	switch s.OS {
 	case "windows":
 		bad := winUSBProblems(mine)
-		for _, n := range mine {
+		for _, n := range radioNodes(mine) { // a problem code on interface 1 or the parent does not stop the radio
 			if n.Problem != 0 {
 				add(Item{Level: Fail, Title: p.Label + ": Windows reports a driver problem (code " + fmt.Sprint(n.Problem) + ")",
 					Detail: []string{n.ID}, Fix: zadigSteps()})
