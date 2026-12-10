@@ -4,7 +4,7 @@
 
 **A software-defined-radio library for Go, with no cgo:** receiver drivers, a device manager with
 automatic reconnection, and the DSP building blocks of a multichannel receiver. It is the base of
-[fd-airband](https://github.com/jmceara/fd-airband).
+[fd-airband](https://github.com/jmceara/fd-airband) and [fd-datalink](https://github.com/jmceara/fd-datalink).
 
 > [!WARNING]
 > **This software was created with artificial intelligence tools. It comes with no warranty, and you use
