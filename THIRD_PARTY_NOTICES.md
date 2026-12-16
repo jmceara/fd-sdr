@@ -8,6 +8,13 @@
 
 Licence texts are in each module's repository (`go mod download`, then see its `LICENSE` file).
 
+## Network protocols implemented
+
+The rtl_tcp, SpyServer and SDR++ server clients are written from facts of those programs' network interfaces
+(message numbers, field widths, message order). They contain no code of those programs; the servers are separate
+programs reached over TCP. SDR++ (GPL-3.0) publishes no protocol specification: the facts were taken from a pinned
+revision of its source as interface knowledge only, and the client follows that revision.
+
 ## Libraries loaded at run time (not included, not linked)
 
 | Library | Licence | Where it comes from |

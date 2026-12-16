@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -63,9 +64,6 @@ func TestRegistry_SchemesAndUnknown(t *testing.T) {
 	r := Default()
 	if got := strings.Join(r.Schemes(), ","); got != "rtl_tcp,sdrpp,soapy,spyserver" {
 		t.Fatalf("schemes %s", got)
-	}
-	if _, err := r.Open(context.Background(), "sdrpp://192.0.2.40", OpenOptions{}); !errors.Is(err, driver.ErrUnavailable) {
-		t.Fatalf("sdrpp: %v", err)
 	}
 	if _, err := NewRegistry().Open(context.Background(), "rtl_tcp://h", OpenOptions{}); !errors.Is(err, driver.ErrUnavailable) {
 		t.Fatalf("empty registry: %v", err)
@@ -153,5 +151,39 @@ func TestProbe_RTLTCPOverPipe(t *testing.T) {
 	}
 	if rep.Info.Tuner == "" || !rep.Caps.PPM || !rep.Measured {
 		t.Fatalf("report %+v", rep)
+	}
+}
+
+// sdrppServer answers one connection like an SDR++ server: the sample rate, then it reads what the client sends.
+func sdrppServer(t *testing.T) func(ctx context.Context, addr string) (net.Conn, error) {
+	t.Helper()
+	return func(context.Context, string) (net.Conn, error) {
+		cli, srv := net.Pipe()
+		t.Cleanup(func() { _ = srv.Close() })
+		go func() {
+			var p [20]byte // packet type 0, size 20, command 0x80, 1.2e6 as float64
+			binary.LittleEndian.PutUint32(p[4:], 20)
+			binary.LittleEndian.PutUint32(p[8:], 0x80)
+			binary.LittleEndian.PutUint64(p[12:], math.Float64bits(1_200_000))
+			if _, err := srv.Write(p[:]); err != nil {
+				return
+			}
+			_, _ = io.Copy(io.Discard, srv)
+		}()
+		return cli, nil
+	}
+}
+
+func TestRegistry_OpensSDRPPByURL(t *testing.T) {
+	dev, err := Default().Open(context.Background(), "sdrpp://192.0.2.40", OpenOptions{Dial: sdrppServer(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	if inf := dev.Info(); inf.Driver != "sdrpp" || inf.ID != "sdrpp-192.0.2.40:5259" {
+		t.Fatalf("info %+v", inf)
+	}
+	if c := dev.Capabilities(); len(c.SampleRates) != 1 || c.SampleRates[0] != 1_200_000 {
+		t.Fatalf("caps %+v", c)
 	}
 }

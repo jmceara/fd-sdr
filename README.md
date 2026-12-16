@@ -20,6 +20,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `driver/rtlsdr`, `driver/airspy`, `driver/airspyhf`, `driver/soapy` | RTL-SDR, Airspy R2/Mini, Airspy HF+ and SoapySDR (with antenna, gain per stage and module settings); libraries loaded at run time |
 | `driver/rtltcp` | pure-Go `rtl_tcp` client with reconnection |
 | `driver/spyserver` | pure-Go SpyServer client (decimation, read-only mode, reconnection) |
+| `driver/sdrpp` | pure-Go client of an SDR++ server (`sdrpp --server`), with reconnection |
 | `driver/remote`, `driver/remote/registry` | one address opens any remote receiver (`rtl_tcp://`, `spyserver://`, `soapy://remote=`, `sdrpp://`): parsing, credential masking, a connection test that measures the link, and a slow-network judge |
 | `driver/iqfile` | IQ file replay and recording, with a JSON sidecar |
 | `driver/fake` | synthetic source for tests |

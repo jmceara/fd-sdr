@@ -1,4 +1,4 @@
-// Package registry opens a remote receiver from its address: rtl_tcp and SpyServer in pure Go, SoapyRemote
+// Package registry opens a remote receiver from its address: rtl_tcp, SpyServer and SDR++ server in pure Go, SoapyRemote
 // through the SoapySDR library, and probes one (model, ranges, rates, and whether the network carries the
 // stream). Parsing and masking addresses live in the parent package remote, which loads no library.
 package registry
@@ -13,6 +13,7 @@ import (
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/remote"
 	"github.com/jmceara/fd-sdr/driver/rtltcp"
+	"github.com/jmceara/fd-sdr/driver/sdrpp"
 	"github.com/jmceara/fd-sdr/driver/soapy"
 	"github.com/jmceara/fd-sdr/driver/spyserver"
 )
@@ -42,9 +43,8 @@ type Registry struct {
 // NewRegistry returns an empty registry.
 func NewRegistry() *Registry { return &Registry{openers: map[string]Opener{}} }
 
-// Default returns a registry with the built-in drivers: rtl_tcp and SpyServer in pure Go, SoapyRemote
-// through the SoapySDR library (driver=remote), and sdrpp reported as unavailable (no SDR++ Server
-// client is built in).
+// Default returns a registry with the built-in drivers: rtl_tcp, SpyServer and the SDR++ server in pure Go,
+// and SoapyRemote through the SoapySDR library (driver=remote).
 func Default() *Registry {
 	r := NewRegistry()
 	r.Register(remote.SchemeRTLTCP, openRTLTCP)
@@ -109,6 +109,6 @@ func openSoapy(_ context.Context, u remote.URL, o OpenOptions) (driver.Device, e
 	return soapy.Open(soapy.Options{LibPath: o.SoapyLib, Args: u.SoapyArgs(), Rate: o.Rate})
 }
 
-func openSDRPP(context.Context, remote.URL, OpenOptions) (driver.Device, error) {
-	return nil, driver.Unavailable("SDR++ Server is not supported yet; serve the dongle with rtl_tcp or SpyServer instead")
+func openSDRPP(ctx context.Context, u remote.URL, o OpenOptions) (driver.Device, error) {
+	return sdrpp.Open(ctx, sdrpp.Options{Addr: u.Addr(), Dial: o.Dial})
 }

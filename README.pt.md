@@ -20,6 +20,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `driver/rtlsdr`, `driver/airspy`, `driver/airspyhf`, `driver/soapy` | RTL-SDR, Airspy R2/Mini, Airspy HF+ e SoapySDR (com antena, ganho por estágio e ajustes do módulo); bibliotecas carregadas em execução |
 | `driver/rtltcp` | cliente `rtl_tcp` em Go puro, com reconexão |
 | `driver/spyserver` | cliente SpyServer em Go puro (decimação, modo somente leitura, reconexão) |
+| `driver/sdrpp` | cliente em Go puro de um servidor SDR++ (`sdrpp --server`), com reconexão |
 | `driver/remote`, `driver/remote/registry` | um endereço abre qualquer receptor remoto (`rtl_tcp://`, `spyserver://`, `soapy://remote=`, `sdrpp://`): leitura do endereço, mascaramento de credenciais, teste de conexão que mede o enlace e avaliação de rede lenta |
 | `driver/iqfile` | reprodução e gravação de arquivos IQ, com um JSON ao lado |
 | `driver/fake` | fonte sintética para testes |
