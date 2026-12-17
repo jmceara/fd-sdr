@@ -39,6 +39,9 @@ func run(args []string) error {
 		return fmt.Errorf("%w (run from the repository root)", err)
 	}
 	fmt.Fprintln(os.Stderr, "dev: version", v)
+	if command == "build" {
+		refreshWinRes(".", v)
+	}
 	switch command {
 	case "test":
 		return goRun([]string{"CGO_ENABLED=0"}, "test", "-count=1", "./...")

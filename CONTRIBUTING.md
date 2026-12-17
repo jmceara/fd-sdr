@@ -37,6 +37,9 @@ All of them must pass. A data race is a bug to fix, never to silence.
 - Every SIMD kernel has a generic Go twin and a test proving both give the same result.
 - Read `docs/en/drivers.md` before calling a native function: it lists the calling rules.
 
+## Windows icon and version
+The Windows executables of `cmd/sdrprobe and cmd/iqrec` carry an icon and a VERSIONINFO resource. Each command has `winres/icon.ico` and `winres/versioninfo.json` (name, description, company) and a generated, committed `resource_windows_amd64.syso` that the Go linker embeds, so nobody needs a tool to build. `go run ./internal/dev build` regenerates the `.syso` with the current `version/` number when `goversioninfo` is installed (`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest`); commit the result with the build number. To change the icon, replace `winres/icon.ico` (16 to 256 px) and rebuild.
+
 ## Tests
 
 - Every feature ships with tests; a bug fix ships with a regression test.
