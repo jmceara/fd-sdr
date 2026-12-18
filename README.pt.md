@@ -68,6 +68,7 @@ receptor importa o outro; a aplicação hospedeira liga os dois. Programas separ
 | [Primeiros passos](docs/pt/primeiros-passos.md) | usar a biblioteca em um programa, primeiras amostras |
 | [Drivers e bibliotecas nativas](docs/pt/drivers.md) | instalação por sistema, ordem de busca, comportamento de cada driver |
 | [Ferramentas de linha de comando](docs/pt/ferramentas.md) | `sdrprobe` e `iqrec` |
+| [Servir um dongle](docs/pt/serve.md) | servidor rtl_tcp sobre um dongle compartilhado |
 | [Kit de plotagem](docs/pt/plotkit.md) | espectro e cascata para uma interface web |
 | [Compilação e testes](docs/pt/compilacao.md) | plataformas, testes, benchmarks |
 | [Como contribuir](CONTRIBUTING.pt.md) | padrões de código |

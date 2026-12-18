@@ -1,0 +1,22 @@
+# Servir um dongle a outros programas
+
+*[English](../en/serve.md)*
+
+O pacote `serve` publica o IQ de um dongle que este programa já mantém aberto, como mais um consumidor de um
+`share.Hub`. É uma biblioteca: o aplicativo hospedeiro decide se o inicia, onde escuta e quem pode conectar.
+
+## Servidor rtl_tcp (`serve.RTLTCP`)
+
+Fala o protocolo público do rtl_tcp: saudação de 12 bytes (`RTL0`, tipo de sintonizador, número de ganhos) e depois IQ
+de 8 bits sem sinal. Blocos em 16 bits ou ponto flutuante são convertidos. Clientes como SDR++, GQRX ou outro receptor
+podem conectar.
+
+- **Desligado até ser iniciado**, e **nada é permitido** até `Allow` listar as faixas de endereço que podem conectar.
+- `MaxClients` (padrão 2) limita as conexões. A 2,4 MS/s o fluxo é de cerca de 38 Mbit/s por cliente.
+- **Somente leitura por padrão**: os comandos de 5 bytes (frequência, ganho, taxa...) são lidos e ignorados, e contados em
+  `Stats().IgnoredCmds`, porque o dongle é de quem o está usando. `OnCommand` deixa o hospedeiro decidir de outro modo.
+- Um cliente lento nunca segura o produtor: sua fila descarta blocos (contados) e o cliente que não recebe dados por
+  `WriteTimeout` (5 s) é fechado.
+
+Testado em loopback com o cliente rtl_tcp desta biblioteca. O servidor SpyServer, os blocos de configuração e a medição
+de CPU num Raspberry Pi vêm depois.

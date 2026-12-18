@@ -8,8 +8,8 @@
 // copies of the raw blocks. The consumer feeds them to its own channelizer. Neither
 // program imports the other: the application that hosts both connects them.
 //
-// Separate programs cannot share a dongle through this package: there is no
-// network or inter-process bridge, by design.
+// This package itself has no network or inter-process bridge. Package serve is the
+// consumer that publishes a hub's blocks to other programs over the network.
 package share
 
 import (
