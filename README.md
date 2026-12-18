@@ -68,7 +68,7 @@ receiver imports the other; the host application connects them. Separate program
 | [Getting started](docs/en/getting-started.md) | add the library to a program, first samples |
 | [Drivers and native libraries](docs/en/drivers.md) | installation per system, search order, behaviour of each driver |
 | [Command-line tools](docs/en/tools.md) | `sdrprobe` and `iqrec` |
-| [Serving a dongle](docs/en/serve.md) | rtl_tcp server on a shared dongle |
+| [Serving a dongle](docs/en/serve.md) | rtl_tcp and SpyServer servers on a shared dongle |
 | [Plot kit](docs/en/plotkit.md) | spectrum and waterfall for a web interface |
 | [Building and testing](docs/en/building.md) | platforms, tests, benchmarks |
 | [Contributing](CONTRIBUTING.md) | coding standards |

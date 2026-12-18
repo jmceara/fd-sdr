@@ -18,5 +18,12 @@ podem conectar.
 - Um cliente lento nunca segura o produtor: sua fila descarta blocos (contados) e o cliente que não recebe dados por
   `WriteTimeout` (5 s) é fechado.
 
-Testado em loopback com o cliente rtl_tcp desta biblioteca. O servidor SpyServer, os blocos de configuração e a medição
-de CPU num Raspberry Pi vêm depois.
+## Servidor SpyServer (`serve.SpyServer`)
+
+As mesmas regras (desligado até ser iniciado, ninguém permitido até `Allow` dizer, `MaxClients`, clientes lentos
+descartados) com o protocolo SpyServer. Envia IQ de 8 bits sem sinal na taxa e no centro do dongle, tirados do primeiro
+bloco, e anuncia que o cliente não pode controlar o receptor; a decimação do servidor original não é oferecida, então o
+cliente vê uma só taxa.
+
+Os dois servidores são testados em loopback com os clientes desta biblioteca. Os blocos de configuração dos receptores e a
+medição de CPU num Raspberry Pi vêm depois.

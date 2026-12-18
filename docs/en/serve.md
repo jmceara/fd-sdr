@@ -17,5 +17,12 @@ Blocks in 16-bit or float format are converted. Clients such as SDR++, GQRX or a
 - A slow client never holds the producer back: its queue drops blocks (counted) and a client that does not take data
   for `WriteTimeout` (5 s) is closed.
 
-Tested on loopback with this library's own rtl_tcp client. A SpyServer server, the configuration blocks and the
+## SpyServer server (`serve.SpyServer`)
+
+The same rules (off unless started, nobody allowed until `Allow` says so, `MaxClients`, slow clients dropped) with the
+SpyServer protocol. It streams unsigned 8-bit IQ at the rate and centre of the dongle, taken from the first block, and
+announces that the client cannot control the receiver; the decimation of the original server is not offered, so the
+client sees one rate.
+
+Both servers are tested on loopback with this library's own clients. The configuration blocks of the receivers and the
 measurement of CPU on a Raspberry Pi come later.
