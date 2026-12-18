@@ -90,6 +90,9 @@ type Device struct {
 
 	center atomic.Int64
 	gen    atomic.Uint64 // bumped by every successful retune
+	// tuneDoneNs is the wall time (UnixNano) the last retune finished: an asynchronous buffer that began capturing
+	// before it still holds the previous tuning's samples.
+	tuneDoneNs atomic.Int64
 }
 
 var (
@@ -320,6 +323,7 @@ func (d *Device) SetCenter(hz int64) error {
 	}
 	d.center.Store(hz)
 	d.gen.Add(1)
+	d.tuneDoneNs.Store(time.Now().UnixNano())
 	if prev < hfTop && hz >= hfTop {
 		// The RTL-SDR Blog library samples directly by itself below the
 		// tuner's range (a unit just opened sits at 0 Hz) and, tuning back

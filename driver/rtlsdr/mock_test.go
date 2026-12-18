@@ -850,3 +850,32 @@ func TestDirectSampling_NoTunerGainOnTheADCInput(t *testing.T) {
 		t.Fatalf("the waiting gain was not applied: %s", got)
 	}
 }
+
+// A block of an asynchronous stream that began capturing before the retune finished is stale even when it is
+// delivered after SetCenter returned (and reports the new centre): it must be marked Retuned, every one of them.
+func TestAsync_StaleBlocksAfterRetuneAreMarked_RegressionStaleQueue(t *testing.T) {
+	m := newMock("a")
+	d, _ := openWith(m, Options{BlockBytes: 1024, Mode: ReadAsync})
+	c := &collect{}
+	s, err := newStream(d, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unregister(s.slot)
+	s.lastGen = d.gen.Load()
+	if err := d.SetCenter(118100000); err != nil {
+		t.Fatal(err)
+	}
+	d.tuneDoneNs.Store(time.Now().Add(time.Hour).UnixNano()) // the retune "finishes" later than any capture so far
+	s.deliver(make([]byte, 4096))
+	d.tuneDoneNs.Store(time.Now().Add(-time.Hour).UnixNano()) // and now it is long done
+	s.deliver(make([]byte, 2048))
+	if c.n() != 6 {
+		t.Fatalf("%d blocks", c.n())
+	}
+	for i, b := range c.blocks {
+		if want := i < 4; b.Retuned != want {
+			t.Errorf("block %d Retuned=%v want %v", i, b.Retuned, want)
+		}
+	}
+}

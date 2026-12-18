@@ -127,6 +127,11 @@ func (s *stream) emit(b *driver.Block, n int) {
 	b.Center = s.d.center.Load()
 	gen := s.d.gen.Load()
 	b.Retuned = gen != s.lastGen
+	if s.slot >= 0 && b.CaptureNs < s.d.tuneDoneNs.Load() {
+		// Asynchronous buffers are filled ahead of the consumer: one that began capturing before the retune finished
+		// still holds the previous tuning, whatever centre the device reports now.
+		b.Retuned = true
+	}
 	s.lastGen = gen
 	s.sink.Push(b)
 }
