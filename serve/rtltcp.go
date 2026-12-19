@@ -195,11 +195,14 @@ func ToCU8(dst []byte, b *driver.Block) []byte {
 	return dst
 }
 
+// Listener is what the servers accept connections from (a net.Listener).
+type Listener = net.Listener
+
 // ErrNotListening is returned by Listen helpers when no address is given.
 var ErrNotListening = errors.New("serve: no listen address")
 
 // Listen opens the TCP listener for a configured address ("" is an error: the servers are off by default).
-func Listen(addr string) (net.Listener, error) {
+func Listen(addr string) (Listener, error) {
 	if addr == "" {
 		return nil, ErrNotListening
 	}
