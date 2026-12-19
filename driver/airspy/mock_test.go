@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -463,7 +464,7 @@ func TestLoad_MissingLibraryIsUnavailable(t *testing.T) {
 	saved := libSpec
 	t.Cleanup(func() { libSpec = saved })
 	libSpec.Files = native.Names{Linux: []string{"libairspy-fd-absent.so"}, Windows: []string{"airspy-fd-absent.dll"}, Darwin: []string{"libairspy-fd-absent.dylib"}}
-	if _, err := Open(Options{LibPath: t.TempDir()}); !errors.Is(err, driver.ErrUnavailable) || !strings.Contains(err.Error(), "libairspy") {
+	if _, err := Open(Options{LibPath: testtmp.Dir(t)}); !errors.Is(err, driver.ErrUnavailable) || !strings.Contains(err.Error(), "libairspy") {
 		t.Fatalf("Open: %v", err)
 	}
 	if _, err := List(""); !errors.Is(err, driver.ErrUnavailable) {

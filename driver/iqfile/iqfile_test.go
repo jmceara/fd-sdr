@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"os"
 	"path/filepath"
 	"sync"
@@ -86,7 +87,7 @@ func record(t *testing.T, path string, maxSamples int64) []byte {
 }
 
 func TestRecordThenReplay_FastAsPossible(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "cap.cu8")
+	path := filepath.Join(testtmp.Dir(t), "cap.cu8")
 	raw := record(t, path, 600)
 	if len(raw) != 1200 {
 		t.Fatalf("file holds %d bytes, want 1200", len(raw))
@@ -139,7 +140,7 @@ func TestRecordThenReplay_FastAsPossible(t *testing.T) {
 }
 
 func TestReplay_RealtimePacesAtTheRecordedRate(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	path := filepath.Join(dir, "slow.cs16")
 	if err := os.WriteFile(path, make([]byte, 4*350), 0o644); err != nil {
 		t.Fatal(err)
@@ -177,7 +178,7 @@ func TestReplay_RealtimePacesAtTheRecordedRate(t *testing.T) {
 }
 
 func TestReplay_LoopRestartsUntilClosed(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "loop.cf32")
+	path := filepath.Join(testtmp.Dir(t), "loop.cf32")
 	if err := os.WriteFile(path, make([]byte, 8*10+3), 0o644); err != nil { // 10 samples + a torn one
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ type sinkFunc func(*driver.Block)
 func (f sinkFunc) Push(b *driver.Block) { f(b) }
 
 func TestReplay_EmptyLoopIsAnError(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "empty.cu8")
+	path := filepath.Join(testtmp.Dir(t), "empty.cu8")
 	if err := os.WriteFile(path, []byte{7}, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +236,7 @@ func TestReplay_EmptyLoopIsAnError(t *testing.T) {
 }
 
 func TestOpen_SidecarChecks(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	path := filepath.Join(dir, "a.cu8")
 	if err := os.WriteFile(path, make([]byte, 4), 0o644); err != nil {
 		t.Fatal(err)
@@ -267,7 +268,7 @@ func TestOpen_SidecarChecks(t *testing.T) {
 }
 
 func TestWriter_RefusesAChangedBlock(t *testing.T) {
-	w, err := Create(filepath.Join(t.TempDir(), "w.cu8"), Sidecar{})
+	w, err := Create(filepath.Join(testtmp.Dir(t), "w.cu8"), Sidecar{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +287,7 @@ func TestWriter_RefusesAChangedBlock(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Create(filepath.Join(t.TempDir(), "w.cu8"), Sidecar{Format: "cf32"}); err == nil {
+	if _, err := Create(filepath.Join(testtmp.Dir(t), "w.cu8"), Sidecar{Format: "cf32"}); err == nil {
 		t.Fatal("extension/format mismatch accepted")
 	}
 }

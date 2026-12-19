@@ -2,6 +2,7 @@ package plotkit
 
 import (
 	"encoding/json"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -91,7 +92,7 @@ func TestKitExportsWhatHostsCall(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not on PATH; the runtime check needs it")
 	}
-	script := filepath.Join(t.TempDir(), "names.js")
+	script := filepath.Join(testtmp.Dir(t), "names.js")
 	if err := os.WriteFile(script, []byte(namesScript), 0o600); err != nil {
 		t.Fatal(err)
 	}

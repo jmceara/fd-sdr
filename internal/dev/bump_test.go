@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,7 +9,7 @@ import (
 
 func fakeRoot(t *testing.T, build string) string {
 	t.Helper()
-	root := t.TempDir()
+	root := testtmp.Dir(t)
 	if err := os.Mkdir(filepath.Join(root, "version"), 0o755); err != nil {
 		t.Fatal(err)
 	}

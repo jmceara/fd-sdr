@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"strings"
 	"sync"
 	"testing"
@@ -390,7 +391,7 @@ func TestLoad_MissingLibraryIsUnavailable(t *testing.T) {
 	saved := libSpec
 	t.Cleanup(func() { libSpec = saved })
 	libSpec.Files = native.Names{Linux: []string{"libSoapySDR-fd-absent.so"}, Windows: []string{"SoapySDR-fd-absent.dll"}, Darwin: []string{"libSoapySDR-fd-absent.dylib"}}
-	if _, err := Open(Options{LibPath: t.TempDir()}); !errors.Is(err, driver.ErrUnavailable) || !strings.Contains(err.Error(), "SoapySDR") {
+	if _, err := Open(Options{LibPath: testtmp.Dir(t)}); !errors.Is(err, driver.ErrUnavailable) || !strings.Contains(err.Error(), "SoapySDR") {
 		t.Fatalf("Open: %v", err)
 	}
 	if _, err := List(""); !errors.Is(err, driver.ErrUnavailable) {

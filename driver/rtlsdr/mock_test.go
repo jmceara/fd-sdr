@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"runtime"
 	"strings"
 	"sync"
@@ -676,11 +677,11 @@ func TestLoad_MissingLibraryIsUnavailable(t *testing.T) {
 	saved := libSpec
 	t.Cleanup(func() { libSpec = saved })
 	libSpec.Files = native.Names{Linux: []string{"librtlsdr-fd-absent.so"}, Windows: []string{"rtlsdr-fd-absent.dll"}, Darwin: []string{"librtlsdr-fd-absent.dylib"}}
-	_, err := Open(Options{LibPath: t.TempDir()})
+	_, err := Open(Options{LibPath: testtmp.Dir(t)})
 	if !errors.Is(err, driver.ErrUnavailable) || !strings.Contains(err.Error(), "librtlsdr") {
 		t.Fatalf("want Unavailable naming librtlsdr, got %v", err)
 	}
-	if _, err := List(t.TempDir()); !errors.Is(err, driver.ErrUnavailable) {
+	if _, err := List(testtmp.Dir(t)); !errors.Is(err, driver.ErrUnavailable) {
 		t.Fatalf("List: %v", err)
 	}
 }

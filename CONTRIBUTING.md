@@ -45,6 +45,9 @@ The Windows executables of `cmd/sdrprobe and cmd/iqrec` carry an icon and a VERS
 - Every feature ships with tests; a bug fix ships with a regression test.
 - Tests are deterministic (no `time.Sleep` as synchronisation, no fixed ports) and clean up after
   themselves. Hardware tests live behind the `hw` build tag.
+- A temporary directory comes from `testtmp.Dir(t)` (`internal/testtmp`), never `t.TempDir()` directly: on
+  Windows an antivirus filter can hold a deleted file for a moment and `t.TempDir`'s cleanup then fails. A guard
+  test checks it.
 
 ## Licences
 

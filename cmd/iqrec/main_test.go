@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"path/filepath"
 	"testing"
 
@@ -12,7 +13,7 @@ import (
 )
 
 func TestRecord_FakeIntoFileAndBack(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "syn.cu8")
+	out := filepath.Join(testtmp.Dir(t), "syn.cu8")
 	dev := fake.New(fake.Config{Rate: 256000, BlockSamples: 4096, ToneHz: 5000})
 	if err := configure(dev, options{freqMHz: 119.65, gain: "auto"}); err != nil {
 		t.Fatal(err)

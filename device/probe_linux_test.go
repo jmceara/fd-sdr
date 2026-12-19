@@ -1,6 +1,7 @@
 package device
 
 import (
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,7 +10,7 @@ import (
 // Unplugging a dongle and plugging it into the same port keeps the sysfs name
 // but renews devnum: the token must change.
 func TestUSBProbe_SeesReplugOnTheSamePort(t *testing.T) {
-	root := t.TempDir()
+	root := testtmp.Dir(t)
 	old := usbRoot
 	usbRoot = root
 	t.Cleanup(func() { usbRoot = old })

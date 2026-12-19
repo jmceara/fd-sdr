@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"math"
 	"strings"
 	"testing"
@@ -102,7 +103,7 @@ func TestSpectrum_ToneStandsAboveFloor(t *testing.T) {
 
 func TestDoctorPrintsAReportAndNeverPanicsWithoutLibraries(t *testing.T) {
 	var b strings.Builder
-	code := doctor(&b, t.TempDir(), false, false) // a folder with no library in it
+	code := doctor(&b, testtmp.Dir(t), false, false) // a folder with no library in it
 	if code != 0 && code != 1 {
 		t.Fatalf("exit %d", code)
 	}

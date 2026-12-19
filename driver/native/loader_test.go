@@ -2,6 +2,7 @@ package native
 
 import (
 	"errors"
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,7 +36,7 @@ func TestCandidates_OrderOverrideFileThenDirsThenBare(t *testing.T) {
 }
 
 func TestCandidates_OverrideDirectoryExpandsFileNames(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	got := candidates([]string{"a.dll", "b.dll"}, dir, nil)
 	if len(got) != 4 || got[0].Path != filepath.Join(dir, "a.dll") || got[1].Path != filepath.Join(dir, "b.dll") {
 		t.Fatalf("override dir not expanded first: %+v", got)
@@ -60,7 +61,7 @@ func TestNamesForOS(t *testing.T) {
 }
 
 func TestOpen_MissingLibraryIsUnavailableWithReason(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	spec := Spec{
 		Name:  "libnothere",
 		Files: Names{Linux: []string{"libnothere-fd.so.9"}, Windows: []string{"nothere-fd.dll"}, Darwin: []string{"libnothere-fd.dylib"}},
@@ -88,7 +89,7 @@ func TestOpen_OverrideFileThatIsNotALibrary(t *testing.T) {
 	if !Supported() {
 		t.Skip("platform loads no native libraries")
 	}
-	f := filepath.Join(t.TempDir(), "fake-lib.bin")
+	f := filepath.Join(testtmp.Dir(t), "fake-lib.bin")
 	if err := os.WriteFile(f, []byte("not a library"), 0o600); err != nil {
 		t.Fatal(err)
 	}

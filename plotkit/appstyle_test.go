@@ -1,6 +1,7 @@
 package plotkit
 
 import (
+	"github.com/jmceara/fd-sdr/internal/testtmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,7 +106,7 @@ func TestAppStyleWithoutABrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not on PATH; the runtime check needs it")
 	}
-	script := filepath.Join(t.TempDir(), "appstyle_check.js")
+	script := filepath.Join(testtmp.Dir(t), "appstyle_check.js")
 	if err := os.WriteFile(script, []byte(appstyleScript), 0o600); err != nil {
 		t.Fatal(err)
 	}

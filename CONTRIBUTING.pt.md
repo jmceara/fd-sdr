@@ -46,6 +46,9 @@ Os executáveis Windows de `cmd/sdrprobe and cmd/iqrec` levam um ícone e um rec
 - Toda funcionalidade vem com testes; toda correção vem com um teste de regressão.
 - Testes são determinísticos (sem `time.Sleep` como sincronização, sem portas fixas) e limpam o que criam.
   Testes com hardware ficam atrás da tag de build `hw`.
+- Diretório temporário vem de `testtmp.Dir(t)` (`internal/testtmp`), nunca de `t.TempDir()` direto: no Windows um
+  filtro de antivírus pode segurar um arquivo apagado por um instante e a limpeza do `t.TempDir` falha. Um teste de
+  guarda confere.
 
 ## Licenças
 
