@@ -432,3 +432,29 @@ func BenchmarkDemodulator(b *testing.B) {
 		})
 	}
 }
+
+func TestDemodulator_AcceptBad(t *testing.T) {
+	broken := bytes.Clone(ids)
+	broken[5] ^= 0x18
+	iq := one(adsb.Rate24, 30, ids, broken, adsbtest.Overlay(4, 0x111111, 0x12345, [7]byte{}))
+	if got, st := demodulate(t, adsb.Config{}, iq); len(got) != 1 || st.Bad != 0 {
+		t.Errorf("%d frames without AcceptBad", len(got))
+	}
+	got, st := demodulate(t, adsb.Config{AcceptBad: true}, iq)
+	// Noise may add others.
+	var bad []adsb.Frame
+	for _, f := range got {
+		if f.Bad && f.SignalDBFS() > -30 {
+			bad = append(bad, f)
+		}
+	}
+	if len(bad) != 2 || st.Accepted != 1 || st.Bad < 2 {
+		t.Fatalf("%d bad frames, stats %+v", len(bad), st)
+	}
+	if !bytes.Equal(bad[0].Bytes(), broken) || bad[0].Addr != addr || bad[0].Trusted() {
+		t.Errorf("%x of %06X", bad[0].Bytes(), bad[0].Addr)
+	}
+	if bad[1].DF != 4 || bad[1].Addr != 0x111111 {
+		t.Errorf("DF%d of %06X", bad[1].DF, bad[1].Addr)
+	}
+}

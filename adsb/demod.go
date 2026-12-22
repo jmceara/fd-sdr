@@ -40,6 +40,10 @@ type Config struct {
 	CommD bool
 	// NoDCRemoval keeps the DC offset of the receiver.
 	NoDCRemoval bool
+	// AcceptBad also delivers the messages whose parity proves nothing, as
+	// received and marked Frame.Bad. Almost all of them are noise or damaged,
+	// with aircraft that do not exist: for experiments only.
+	AcceptBad bool
 }
 
 // Stats counts what a Demodulator saw since it started.
@@ -56,6 +60,7 @@ type Stats struct {
 	Fixed2      uint64 // of them, with two
 	Duplicates  uint64 // second detections of a delivered message, dropped
 	ModeAC      uint64
+	Bad         uint64 // delivered in spite of the parity (Config.AcceptBad)
 	Strong      uint64 // messages above −3 dBFS: the receiver is near overload
 	ByDF        [25]uint64
 	SignalSum   float64 // Σ Frame.Signal, for the mean
@@ -111,6 +116,8 @@ type Demodulator struct {
 	level float32 // its amplitude
 	last  Frame
 	frame Frame // the one being decoded or delivered
+	bad   Frame // the best failed try of a candidate, for AcceptBad
+	badAt int   // its tick counted from m[0], −1 for none
 	s     slice
 	score starts
 	stats Stats
@@ -148,6 +155,7 @@ func NewDemodulator(cfg Config, emit func(*Frame)) (*Demodulator, error) {
 		m: make([]uint16, block+2*lookAhead+64), mask: make([]byte, (block+2*lookAhead+64)/8),
 		part: make([]byte, 0, block*cfg.Format.BytesPerSample())}
 	d.front.init(cfg.Format, !cfg.NoDCRemoval)
+	d.front.per = uint64(per)
 	d.s.weights = d.weights
 	d.sensitivity = float32(math.Pow(10, -cfg.Sensitivity/20))
 	return d, nil
@@ -216,6 +224,7 @@ func (d *Demodulator) Process(iq []byte) {
 // samples works on at most one block.
 func (d *Demodulator) samples(iq []byte) {
 	n := len(iq) / d.cfg.Format.BytesPerSample()
+	d.front.tick = d.clk.tick
 	d.front.convert(d.m[d.fill:d.fill+n], iq)
 	d.fill += n
 	d.clk.advance(n)
@@ -276,6 +285,9 @@ func (d *Demodulator) search() {
 		d.searchModeAC(base, from+count)
 	}
 	d.pos = from + count
+	if d.front.meter != nil {
+		d.front.meter.searched(base + uint64(d.pos*d.clk.perSample))
+	}
 }
 
 // candidate decodes the preamble that starts in one of run positions from j.
@@ -297,6 +309,7 @@ func (d *Demodulator) candidate(base uint64, j, run int) {
 		return
 	}
 	d.stats.Preambles++
+	d.badAt = -1
 	worst := hopeless
 	for try := 0; try < d.cfg.MaxTries && float32(score[best]) > minShare*float32(top); try++ {
 		f := &d.frame
@@ -304,6 +317,10 @@ func (d *Demodulator) candidate(base uint64, j, run int) {
 		if v == accepted {
 			d.deliver(f, amp)
 			return
+		}
+		if d.cfg.AcceptBad && v > worst && v >= badParity && bitsOf(formatOf(f.Data[0])) <= d.s.n {
+			d.bad, d.badAt = *f, j*per+best
+			d.bad.Tick = start + uint64(best)
 		}
 		if worst = max(worst, v); v == hopeless {
 			break // the other ticks are no better
@@ -323,6 +340,29 @@ func (d *Demodulator) candidate(base uint64, j, run int) {
 	case badFormat:
 		d.stats.BadFormat++
 	}
+	if d.badAt >= 0 {
+		d.deliverBad()
+	}
+}
+
+// deliverBad hands out what the parity refused. It proves no address and does
+// not hide what overlaps it.
+func (d *Demodulator) deliverBad() {
+	f := &d.bad
+	f.DF = formatOf(f.Data[0])
+	f.Len = bitsOf(f.DF) / 8
+	f.Bad, f.Fixed, f.Interrogator = true, 0, 0
+	switch f.DF {
+	case DFAllCall, DFSquitter, DFNonTransponder, DFMilitary:
+		f.Addr = announced(f.Data[:])
+	default:
+		f.Addr = Remainder(f.Bytes())
+	}
+	f.Signal, f.Noise = d.power(d.badAt+preambleTicks, f.Len*8), d.front.noise.power()
+	f.Discontinuity = d.cut
+	d.cut = false
+	d.stats.Bad++
+	d.emit(f)
 }
 
 // decode reads the message whose preamble starts at tick at (counted from
@@ -392,6 +432,9 @@ func (d *Demodulator) deliver(f *Frame, amp float32) {
 		return
 	}
 	d.busy, d.level = end, amp
+	if d.front.meter != nil {
+		d.front.meter.decoded(f.Tick, end)
+	}
 	if d.cfg.ModeAC {
 		d.ac.spans = append(d.ac.spans, [2]uint64{f.Tick, end})
 	}

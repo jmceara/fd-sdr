@@ -95,7 +95,28 @@ func parse(argv []string, out io.Writer) (*options, error) {
 	fs.BoolVar(&o.rx.Demod.ModeAC, "modeac", false, "also decode Mode A/C replies")
 	fs.BoolVar(&o.rx.Demod.CommD, "df24", false, "also accept DF24")
 	fs.BoolVar(&o.rx.Demod.NoDCRemoval, "nodc", false, "keep the DC offset of the receiver")
-	gain := fs.String("gain", "auto", "auto (highest, less when overloaded), max, agc (the tuner decides) or dB")
+	fs.BoolVar(&o.rx.Demod.AcceptBad, "nocrc", false, "also deliver messages whose parity proves nothing: almost all are noise, for experiments only")
+	gain := fs.String("gain", "auto", "auto (see -adaptive-*), max, agc (the tuner decides) or dB")
+	a := &o.rx.Adaptive
+	fs.BoolVar(&a.Range, "adaptive-range", true, "gain auto: the highest gain that leaves -adaptive-range-target above the noise")
+	fs.Float64Var(&a.RangeTarget, "adaptive-range-target", 0, "dynamic range wanted, in dB (0 = 30)")
+	fs.IntVar(&a.RangePercentile, "adaptive-range-percentile", 0, "percentile of the levels that counts as the noise (0 = 40)")
+	fs.Float64Var(&a.RangeAlpha, "adaptive-range-alpha", 0, "weight of the newest second in the noise (0 = 0.3)")
+	fs.DurationVar(&a.RangeChangeDelay, "adaptive-range-change-delay", 0, "wait after a change of gain (0 = 10s)")
+	fs.DurationVar(&a.RangeScanDelay, "adaptive-range-scan-delay", 0, "after noise lowered the gain, try higher ones again after this (0 = 5m)")
+	fs.DurationVar(&a.RangeRescanDelay, "adaptive-range-rescan-delay", 0, "try a higher gain this often (0 = 1h)")
+	fs.BoolVar(&a.Burst, "adaptive-burst", false, "gain auto: less gain when many loud bursts give no message (aircraft too close)")
+	fs.Float64Var(&a.BurstLoudRate, "adaptive-burst-loud-rate", 0, "bursts per second that are too many (0 = 5)")
+	fs.IntVar(&a.BurstLoudRun, "adaptive-burst-loud-runlength", 0, "seconds in a row of them before the gain goes down (0 = 10)")
+	fs.Float64Var(&a.BurstQuietRate, "adaptive-burst-quiet-rate", 0, "bursts per second that are few (0 = 1)")
+	fs.IntVar(&a.BurstQuietRun, "adaptive-burst-quiet-runlength", 0, "seconds in a row of them before it goes up (0 = 60)")
+	fs.Float64Var(&a.BurstAlpha, "adaptive-burst-alpha", 0, "weight of the newest second in the rate (0 = 0.3)")
+	fs.DurationVar(&a.BurstChangeDelay, "adaptive-burst-change-delay", 0, "wait after a change of gain (0 = 5s)")
+	fs.Float64Var(&a.MinDB, "adaptive-min-gain", 0, "gain auto: lowest gain, in dB")
+	fs.Float64Var(&a.MaxDB, "adaptive-max-gain", 0, "gain auto: highest gain, in dB (0 = the receiver's)")
+	fs.IntVar(&a.DutyCycle, "adaptive-duty-cycle", 0, "gain auto: percentage of the signal that is measured (0 = 100)")
+	fs.BoolVar(&o.rx.DigitalAGC, "digitalagc", false, "RTL-SDR: let the RTL2832 scale the samples; not with -gain auto")
+	fs.Int64Var(&o.rx.Frequency, "freq", 0, "centre frequency in Hz (0 = 1090000000)")
 	fs.IntVar(&o.rx.PPM, "ppm", 0, "frequency correction in ppm")
 	fs.BoolVar(&o.rx.BiasTee, "biastee", false, "power the antenna port; only with an amplifier that needs it")
 
@@ -107,6 +128,7 @@ func parse(argv []string, out io.Writer) (*options, error) {
 	fs.BoolVar(&o.filter.TrustedOnly, "trusted", false, "outputs: only messages whose parity proves them (squitters)")
 	fs.BoolVar(&o.filter.SquittersOnly, "squitters", false, "outputs: only DF17 and DF18")
 	fs.BoolVar(&o.filter.NoFixed, "nofixed", false, "outputs: no corrected messages")
+	only := fs.String("only", "", "outputs: only these aircraft (addresses in hexadecimal, separated by commas)")
 	fs.DurationVar(&o.stats, "stats", time.Second, "interval of the statistics lines (0 = only the summary)")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
@@ -138,6 +160,9 @@ Options:
 	}
 	var err error
 	if o.rx.Gain, err = adsb.ParseGain(*gain); err != nil {
+		return nil, err
+	}
+	if o.filter.Addresses, err = adsb.ParseAddresses(*only); err != nil {
 		return nil, err
 	}
 	o.rx.Lossless = o.file != "" && !o.realtime
@@ -286,6 +311,9 @@ func statsLine(a, b adsb.ReceiverStats, wall, cpu time.Duration) string {
 		b.Strong-a.Strong, b.BadCRC-a.BadCRC, b.UnknownICAO-a.UnknownICAO)
 	if ac := b.ModeAC - a.ModeAC; ac > 0 {
 		fmt.Fprintf(&s, ", mode A/C %d", ac)
+	}
+	if bad := b.Bad - a.Bad; bad > 0 {
+		fmt.Fprintf(&s, ", UNCHECKED %d", bad)
 	}
 	if b.GainDB == b.GainDB { // not NaN
 		fmt.Fprintf(&s, ", gain %.1f dB", b.GainDB)

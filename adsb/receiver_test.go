@@ -53,7 +53,7 @@ func TestAppendAVR(t *testing.T) {
 func TestFilter(t *testing.T) {
 	squitter := &adsb.Frame{DF: 17}
 	fixed := &adsb.Frame{DF: 17, Fixed: 1}
-	altitude := &adsb.Frame{DF: 4}
+	altitude := &adsb.Frame{DF: 4, Addr: 0xABCDEF}
 	allCall := &adsb.Frame{DF: 11}
 	answer := &adsb.Frame{DF: 11, Interrogator: 3}
 	for _, c := range []struct {
@@ -64,11 +64,24 @@ func TestFilter(t *testing.T) {
 		{adsb.Filter{TrustedOnly: true}, []*adsb.Frame{squitter, fixed, allCall}},
 		{adsb.Filter{SquittersOnly: true}, []*adsb.Frame{squitter, fixed}},
 		{adsb.Filter{SquittersOnly: true, NoFixed: true}, []*adsb.Frame{squitter}},
+		{adsb.Filter{Addresses: []uint32{0xABCDEF, 0x123456}}, []*adsb.Frame{altitude}},
 	} {
 		for _, f := range []*adsb.Frame{squitter, fixed, altitude, allCall, answer} {
 			if want := slices.Contains(c.pass, f); c.filter.Pass(f) != want {
 				t.Errorf("%+v: DF%d fixed %d interrogator %d: want %v", c.filter, f.DF, f.Fixed, f.Interrogator, want)
 			}
+		}
+	}
+}
+
+func TestParseAddresses(t *testing.T) {
+	got, err := adsb.ParseAddresses(" 4840d6, ABCDEF")
+	if err != nil || !slices.Equal(got, []uint32{0x4840D6, 0xABCDEF}) {
+		t.Errorf("%x %v", got, err)
+	}
+	for _, s := range []string{"4840D", "4840D6F", "GGGGGG", "+840D6"} {
+		if _, err := adsb.ParseAddresses(s); err == nil {
+			t.Errorf("%q accepted", s)
 		}
 	}
 }
@@ -250,10 +263,11 @@ func block(pool *driver.Pool, seq uint64, iq []byte) *driver.Block {
 	return b
 }
 
-func TestReceiver_GainFollowsOverloadAndGapsAreMarked(t *testing.T) {
+func TestReceiver_GapsAreMarkedAndDecodedStrongMessagesKeepTheGain(t *testing.T) {
 	dev := newRadio()
 	var got []adsb.Frame
-	r, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Lossless: true}, func(f *adsb.Frame) { got = append(got, *f) })
+	r, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Lossless: true,
+		Adaptive: adsb.Adaptive{Range: true, Burst: true}}, func(f *adsb.Frame) { got = append(got, *f) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,8 +291,8 @@ func TestReceiver_GainFollowsOverloadAndGapsAreMarked(t *testing.T) {
 		t.Errorf("Run returned %v", err)
 	}
 	st := r.Stats()
-	if st.GainDB != 40 || len(dev.gains) != 2 || dev.gains[1].DB != 40 {
-		t.Errorf("gain %v after an overload, commands %+v", st.GainDB, dev.gains)
+	if st.GainDB != 49.6 || len(dev.gains) != 1 {
+		t.Errorf("gain %v, commands %+v", st.GainDB, dev.gains)
 	}
 	if st.Strong == 0 || st.Lost != 5*n || st.Gaps != 1 {
 		t.Errorf("strong %d, lost %d, gaps %d", st.Strong, st.Lost, st.Gaps)
@@ -291,6 +305,92 @@ func TestReceiver_GainFollowsOverloadAndGapsAreMarked(t *testing.T) {
 	}
 	if marked != 1 {
 		t.Errorf("%d frames marked as after a gap, want 1", marked)
+	}
+}
+
+// The gain a receiver ends with when its noise follows the gain, and when
+// strong pulses that are no message fill the band.
+func TestReceiver_AutomaticGain(t *testing.T) {
+	const n = 24000 // 10 ms
+	noise := map[float64][]byte{}
+	bursts := map[float64][]byte{}
+	own := map[float64][]byte{} // the noise of the converter
+	for _, db := range []float64{0, 20, 40, 49.6} {
+		own[db] = adsbtest.Signal{Rate: adsb.Rate24, Seconds: 0.01, Noise: 0.05, Seed: 5}.Render()
+	}
+	for db, rms := range map[float64]float64{0: 0.004, 20: 0.012, 40: 0.03, 49.6: 0.09} { // −48, −38, −30.5, −21 dBFS
+		noise[db] = adsbtest.Signal{Rate: adsb.Rate24, Seconds: 0.01, Noise: rms, Seed: 5}.Render()
+		b := bytes.Clone(noise[db])
+		if db > 20 { // 200 µs of carrier
+			for i := range 480 {
+				b[2*(9000+i)], b[2*(9000+i)+1] = byte(255*(i&1)), 128
+			}
+		}
+		bursts[db] = b
+	}
+	for _, c := range []struct {
+		name     string
+		adaptive adsb.Adaptive
+		iq       map[float64][]byte
+		seconds  int
+		want     float64
+	}{
+		{"range", adsb.Adaptive{Range: true}, noise, 30, 40},
+		{"range, higher target", adsb.Adaptive{Range: true, RangeTarget: 35}, noise, 40, 20},
+		{"range, limits", adsb.Adaptive{Range: true, MaxDB: 30, MinDB: 10}, noise, 30, 20},
+		{"range, 10 % of the time", adsb.Adaptive{Range: true, DutyCycle: 10}, noise, 30, 40},
+		{"range, noise that does not follow the gain", adsb.Adaptive{Range: true}, own, 60, 49.6},
+		{"bursts", adsb.Adaptive{Burst: true}, bursts, 40, 20},
+		{"bursts ignored", adsb.Adaptive{Range: true}, bursts, 30, 40},
+		{"both", adsb.Adaptive{Range: true, Burst: true}, bursts, 60, 20},
+		{"neither", adsb.Adaptive{}, bursts, 20, 49.6},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dev := newRadio()
+			r, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Lossless: true, Adaptive: c.adaptive}, func(*adsb.Frame) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			end := make(chan error, 1)
+			go func() { end <- r.Run(t.Context()) }()
+			<-dev.begun
+			pool := driver.NewPool(2 * n)
+			for seq := range uint64(100 * c.seconds) {
+				dev.mu.Lock()
+				gain := dev.gains[len(dev.gains)-1].DB
+				dev.mu.Unlock()
+				dev.sink.Push(block(pool, seq, c.iq[gain]))
+			}
+			close(dev.done)
+			if err := <-end; err != nil {
+				t.Fatal(err)
+			}
+			if st := r.Stats(); st.GainDB != c.want {
+				t.Errorf("gain %v, want %v; commands %+v", st.GainDB, c.want, dev.gains)
+			}
+		})
+	}
+}
+
+func TestNewReceiver_RefusesWrongSettings(t *testing.T) {
+	for _, cfg := range []adsb.ReceiverConfig{
+		{Adaptive: adsb.Adaptive{RangeTarget: 90}},
+		{Adaptive: adsb.Adaptive{RangePercentile: 100}},
+		{Adaptive: adsb.Adaptive{RangeAlpha: math.NaN()}},
+		{Adaptive: adsb.Adaptive{BurstQuietRate: 9, BurstLoudRate: 8}},
+		{Adaptive: adsb.Adaptive{MinDB: 30, MaxDB: 20}},
+		{Adaptive: adsb.Adaptive{MinDB: 60}},
+		{Adaptive: adsb.Adaptive{DutyCycle: 101}},
+		{Frequency: 5},
+		{DigitalAGC: true}, // the device has none
+	} {
+		if _, err := adsb.NewReceiver(newRadio(), cfg, nil); err == nil {
+			t.Errorf("%+v accepted", cfg)
+		}
+	}
+	dev := newRadio()
+	if _, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Frequency: 1_090_100_000}, nil); err != nil || dev.center != 1_090_100_000 {
+		t.Errorf("tuned to %d: %v", dev.center, err)
 	}
 }
 

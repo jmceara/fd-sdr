@@ -33,7 +33,7 @@ err = rx.Run(ctx)
 | Mode A/C | a pedido, em 2,4 MS/s; não há paridade, portanto espere respostas falsas |
 | Correção de erros | um bit nos DF 11, 17 e 18 (`Fix: 1`), dois com `Fix: 2`; nenhum por padrão |
 | Marca de tempo | contagem de amostras em 12 MHz, contínua; `Discontinuity` marca o primeiro quadro após uma perda |
-| Ganho | o maior, reduzido enquanto o conversor satura (`auto`); o maior; o AGC do sintonizador; fixo |
+| Ganho | procurado (`auto`, abaixo); o maior; o AGC do sintonizador; fixo |
 
 Os formatos 0, 4, 5, 16, 20, 21 e 24 não têm verificação própria: a paridade contém o endereço da aeronave. São aceitos
 apenas quando esse endereço foi anunciado por uma resposta all-call ou um squitter íntegro no último minuto.
@@ -42,6 +42,21 @@ Uma mensagem corrigida precisa de uma segunda prova, porque bits ao acaso parece
 150 000: a aeronave já é conhecida, ou o bit corrigido era incerto. Duas correções precisam das duas coisas.
 
 Quando duas mensagens se sobrepõem, a claramente mais forte é recebida.
+
+`AcceptBad` entrega também o que a paridade recusa, marcado `Bad`. Quase tudo é ruído que parece aeronave inexistente,
+portanto serve só para experimentos.
+
+## Ganho automático
+
+`Adaptive` define como o `GainAuto` funciona, com uma medida por segundo dos níveis que o receptor já tem:
+
+- **Faixa** (`Range`, ligado em `DefaultAdaptive`): o maior ganho cujo ruído fica 30 dB abaixo do fundo de escala. Com mais
+  ganho o ruído ocupa o espaço das mensagens fortes, com menos as fracas somem no ruído do conversor. Se o ruído aumentar
+  depois, o ganho diminui; os maiores são tentados de novo após cinco minutos, e a cada hora.
+- **Rajadas** (`Burst`, desligado): muitos trechos fortes que não dão mensagem significam aeronaves tão próximas que
+  saturam o receptor; o ganho desce um passo por vez e volta depois de um minuto quieto.
+
+Limites (`MinDB`, `MaxDB`), esperas, suavização e limiares podem ser alterados.
 
 ## Sensibilidade
 

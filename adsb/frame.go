@@ -39,6 +39,8 @@ type Frame struct {
 	// Discontinuity marks the first frame after samples were lost: the clock
 	// is approximate across the gap.
 	Discontinuity bool
+	// Bad marks a message whose parity proves nothing (Config.AcceptBad).
+	Bad bool
 }
 
 // Bytes returns the message.
@@ -50,6 +52,9 @@ func (f *Frame) SignalDBFS() float64 { return DB(f.Signal) }
 // Trusted reports whether the parity itself proves the message (squitters),
 // rather than a match with an address heard before.
 func (f *Frame) Trusted() bool {
+	if f.Bad {
+		return false
+	}
 	switch f.DF {
 	case DFSquitter, DFNonTransponder, DFMilitary:
 		return true

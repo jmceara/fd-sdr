@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jmceara/fd-sdr/autogain"
 	"github.com/jmceara/fd-sdr/driver"
 )
 
@@ -20,7 +19,7 @@ type GainMode uint8
 
 // Gain modes.
 const (
-	GainAuto  GainMode = iota // highest gain, stepped down while the converter overloads (package autogain)
+	GainAuto  GainMode = iota // the best one the Adaptive controls find
 	GainMax                   // highest gain
 	GainAGC                   // the tuner decides
 	GainFixed                 // Gain.DB
@@ -53,13 +52,34 @@ func ParseGain(s string) (Gain, error) {
 type ReceiverConfig struct {
 	// Demod: Format is taken from the device. Rate 0 is the best one the
 	// device has.
-	Demod   Config
-	Gain    Gain
-	PPM     int
-	BiasTee bool // powers the antenna port: only with an amplifier that wants it
+	Demod Config
+	Gain  Gain
+	// Adaptive is how GainAuto works: DefaultAdaptive is a good start.
+	Adaptive Adaptive
+	// DigitalAGC lets the RTL2832 scale the samples (RTL-SDR only). It adds no
+	// sensitivity and hides the levels from GainAuto.
+	DigitalAGC bool
+	// Frequency is the centre, 0 = FrequencyHz.
+	Frequency int64
+	PPM       int
+	BiasTee   bool // powers the antenna port: only with an amplifier that wants it
 	// Lossless makes the device wait for the demodulator instead of dropping
 	// blocks. For files; a real receiver cannot wait.
 	Lossless bool
+}
+
+// DefaultAdaptive is the range control alone, with all its defaults.
+func DefaultAdaptive() Adaptive { return Adaptive{Range: true} }
+
+// Check reports what is wrong with the settings that need no device to tell.
+func (c ReceiverConfig) Check() error {
+	_, demod := NewDemodulator(c.Demod, nil)
+	_, adaptive := c.Adaptive.withDefaults()
+	var freq error
+	if c.Frequency != 0 && (c.Frequency < 1e6 || c.Frequency > 6e9) {
+		freq = fmt.Errorf("adsb: frequency %d Hz: want 1 MHz to 6 GHz", c.Frequency)
+	}
+	return errors.Join(demod, adaptive, freq)
 }
 
 // ReceiverStats is the state of a Receiver.
@@ -86,8 +106,9 @@ type Receiver struct {
 	// Of the Run goroutine.
 	demod  *Demodulator
 	gap    Gap
-	auto   *autogain.Controller
+	auto   *steering
 	stream time.Duration
+	judged time.Duration // stream time of the last look at the levels
 
 	mu    sync.Mutex
 	stats ReceiverStats
@@ -103,19 +124,32 @@ func NewReceiver(dev driver.Device, cfg ReceiverConfig, emit func(*Frame)) (*Rec
 	}
 	cfg.Demod.Rate = rate
 	// Say what is wrong with the settings before touching the device.
-	if _, err := NewDemodulator(cfg.Demod, nil); err != nil {
+	if err := cfg.Check(); err != nil {
 		return nil, err
+	}
+	cfg.Adaptive, _ = cfg.Adaptive.withDefaults()
+	if cfg.Frequency == 0 {
+		cfg.Frequency = FrequencyHz
 	}
 	r := &Receiver{dev: dev, cfg: cfg, emit: emit, in: make(chan *driver.Block, queueBlocks), quit: make(chan struct{})}
 	r.stats.Rate = rate
 	if err := dev.SetSampleRate(rate); err != nil {
 		return nil, fmt.Errorf("adsb: sample rate %d: %w", rate, err)
 	}
-	if err := dev.SetCenter(FrequencyHz); err != nil {
-		return nil, fmt.Errorf("adsb: tune to 1090 MHz: %w", err)
+	if err := dev.SetCenter(cfg.Frequency); err != nil {
+		return nil, fmt.Errorf("adsb: tune to %.3f MHz: %w", float64(cfg.Frequency)/1e6, err)
 	}
 	if err := r.setGain(caps); err != nil {
 		return nil, fmt.Errorf("adsb: gain: %w", err)
+	}
+	if cfg.DigitalAGC {
+		agc, ok := dev.(interface{ SetRTLAGC(on bool) error })
+		if !ok {
+			return nil, errors.New("adsb: this receiver has no digital AGC")
+		}
+		if err := agc.SetRTLAGC(true); err != nil {
+			return nil, fmt.Errorf("adsb: digital AGC: %w", err)
+		}
 	}
 	if cfg.PPM != 0 {
 		if err := dev.SetPPM(cfg.PPM); err != nil {
@@ -157,10 +191,15 @@ func (r *Receiver) setGain(caps driver.Capabilities) error {
 	switch g.Mode {
 	case GainAGC:
 		return r.dev.SetGain(driver.GainSpec{Mode: driver.GainAuto})
-	case GainAuto, GainMax:
+	case GainMax:
 		g.DB = slices.Max(caps.GainsDB)
-		if g.Mode == GainAuto {
-			r.auto = autogain.New(caps.GainsDB, g.DB)
+	case GainAuto:
+		c := newSteering(r.cfg.Adaptive, caps.GainsDB)
+		if c == nil {
+			return fmt.Errorf("no gain of this receiver is between the limits (it has %v)", caps.GainsDB)
+		}
+		if g.DB = c.gain(); c.active() {
+			r.auto = c
 		}
 	}
 	r.stats.GainDB = g.DB
@@ -258,6 +297,9 @@ func (r *Receiver) block(b *driver.Block) error {
 		if err != nil {
 			return err
 		}
+		if r.auto != nil {
+			d.front.meter = newMeter(r.cfg.Adaptive, d.clk.perSample)
+		}
 		r.demod, r.cfg.Demod = d, cfg
 	}
 	if b.Format != r.cfg.Demod.Format || b.Rate != r.cfg.Demod.Rate {
@@ -269,29 +311,30 @@ func (r *Receiver) block(b *driver.Block) error {
 	}
 	r.demod.Process(b.Samples)
 	r.stream += time.Duration(n) * time.Second / time.Duration(b.Rate)
-	r.steerGain(b)
+	r.steerGain()
 	r.publish()
 	return nil
 }
 
-// steerGain lets the controller look at one block in four.
-func (r *Receiver) steerGain(b *driver.Block) {
-	if r.auto == nil || b.Format != driver.FormatCU8 {
+// steerGain looks at the levels once per second of stream.
+func (r *Receiver) steerGain() {
+	if r.auto == nil || r.stream-r.judged < time.Second {
 		return
 	}
-	if b.Seq%4 == 0 {
-		clipped, power := autogain.Stats(b.Samples)
-		r.auto.Observe(clipped, len(b.Samples), power)
+	l, ok := r.demod.front.meter.take(r.stream - r.judged)
+	r.judged = r.stream
+	if !ok || !r.auto.observe(r.stream, l) {
+		return
 	}
-	if db, step := r.auto.Decide(r.stream); step {
-		if err := r.dev.SetGain(driver.GainSpec{Mode: driver.GainDB, DB: db}); err != nil {
-			r.auto = nil // the device refuses: keep what it has
-			return
-		}
-		r.mu.Lock()
-		r.stats.GainDB = db
-		r.mu.Unlock()
+	db := r.auto.gain()
+	if err := r.dev.SetGain(driver.GainSpec{Mode: driver.GainDB, DB: db}); err != nil {
+		r.auto, r.demod.front.meter = nil, nil // the device refuses: keep what it has
+		return
 	}
+	r.demod.front.meter.discard()
+	r.mu.Lock()
+	r.stats.GainDB = db
+	r.mu.Unlock()
 }
 
 func (r *Receiver) publish() {

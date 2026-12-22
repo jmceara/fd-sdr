@@ -33,7 +33,7 @@ err = rx.Run(ctx)
 | Mode A/C | on request, at 2.4 MS/s; there is no parity, so expect false replies |
 | Error correction | one bit in DF 11, 17 and 18 (`Fix: 1`), two with `Fix: 2`; none by default |
 | Timestamp | 12 MHz count of samples, continuous; `Discontinuity` marks the first frame after a loss |
-| Gain | highest, stepped down while the converter overloads (`auto`); highest; the tuner's AGC; fixed |
+| Gain | searched for (`auto`, below); highest; the tuner's AGC; fixed |
 
 Formats 0, 4, 5, 16, 20, 21 and 24 carry no check of their own: the parity holds the address of the aircraft. They are
 accepted only when that address was announced by an intact all-call reply or squitter in the last minute.
@@ -42,6 +42,21 @@ A corrected message needs a second proof, because random bits look like a messag
 the aircraft is already known, or the corrected bit was an uncertain one. Two corrections need both.
 
 When two messages overlap, the clearly stronger one is received.
+
+`AcceptBad` also delivers what the parity refuses, marked `Bad`. Almost all of it is noise that looks like aircraft that do
+not exist, so it is for experiments only.
+
+## Automatic gain
+
+`Adaptive` sets how `GainAuto` works, from one measurement per second of the levels the receiver has anyway:
+
+- **Range** (on in `DefaultAdaptive`): the highest gain whose noise stays 30 dB under full scale. With more gain the noise
+  takes the room of the strong messages, with less the weak ones drown in the noise of the converter. More noise later
+  lowers the gain; higher ones are tried again after five minutes, and every hour.
+- **Burst** (off): too many loud pieces of signal that give no message mean aircraft so close that they overload the
+  receiver; the gain goes down one step at a time and returns after a quiet minute.
+
+Limits (`MinDB`, `MaxDB`), delays, smoothing and thresholds can be changed.
 
 ## Sensitivity
 

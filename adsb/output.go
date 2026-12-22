@@ -1,8 +1,12 @@
 package adsb
 
 import (
+	"fmt"
 	"math"
 	"net"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -78,13 +82,31 @@ type Filter struct {
 	TrustedOnly   bool // see Frame.Trusted
 	SquittersOnly bool // DF17 and DF18
 	NoFixed       bool // no corrected messages
+	// Addresses, when not empty, are the only aircraft that pass. Mode A/C
+	// replies have no address and never do.
+	Addresses []uint32
+}
+
+// ParseAddresses reads 24-bit addresses in hexadecimal, separated by commas or
+// spaces.
+func ParseAddresses(s string) ([]uint32, error) {
+	var out []uint32
+	for _, v := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' }) {
+		n, err := strconv.ParseUint(v, 16, 24)
+		if err != nil || len(v) != 6 {
+			return nil, fmt.Errorf("adsb: address %q: want six hexadecimal digits", v)
+		}
+		out = append(out, uint32(n))
+	}
+	return out, nil
 }
 
 // Pass reports whether f goes through.
 func (o Filter) Pass(f *Frame) bool {
 	return !(o.TrustedOnly && !f.Trusted() ||
 		o.SquittersOnly && f.DF != DFSquitter && f.DF != DFNonTransponder ||
-		o.NoFixed && f.Fixed > 0)
+		o.NoFixed && f.Fixed > 0 ||
+		len(o.Addresses) > 0 && (f.DF == DFModeAC || !slices.Contains(o.Addresses, f.Addr)))
 }
 
 const (

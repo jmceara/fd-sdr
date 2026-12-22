@@ -26,6 +26,10 @@ type frontEnd struct {
 	dcSettle bool
 
 	noise noiseFloor
+
+	meter *meter // nil unless the gain is steered
+	tick  uint64 // of the next sample, kept only for the meter
+	per   uint64 // ticks per sample
 }
 
 // zero8 is the byte value of zero in offset binary.
@@ -71,7 +75,11 @@ func (f *frontEnd) convert(dst []uint16, src []byte) {
 		}
 		if n == noiseRun {
 			f.noise.observe(uint32(sum))
+			if f.meter != nil {
+				f.meter.observe(uint32(sum), f.tick)
+			}
 		}
+		f.tick += uint64(n) * f.per
 		dst, src = dst[n:], src[n*bps:]
 	}
 }
