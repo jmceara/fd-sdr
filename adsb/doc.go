@@ -19,13 +19,15 @@
 //
 //  1. Magnitude (magnitude.go) and a running estimate of the noise.
 //  2. A coarse test of every sample against the preamble, relative to the
-//     noise and to the silence inside the preamble (preamble.go).
+//     noise, to the silence inside the preamble and between its four pulses
+//     (preamble.go). Almost everything ends here, in vector code.
 //  3. The start is refined to one tick with a matched filter.
 //  4. Each bit is the sign of the difference between its two halves, the
 //     samples weighted by how much of each half they hold (slicer.go). The
 //     distance to the decision level is the confidence of the bit.
 //  5. The parity decides (frame.go). When it fails, the interference between
 //     neighbouring bits is removed with the first decisions and the message
-//     decided again; then other start ticks are tried; single errors (double
+//     decided again; then other start ticks are tried, unless the bits did not
+//     look like bits at all; single errors (double
 //     ones on request) are located by the syndrome.
 package adsb

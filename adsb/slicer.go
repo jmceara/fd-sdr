@@ -1,5 +1,7 @@
 package adsb
 
+import "github.com/jmceara/fd-sdr/dsp/simd"
+
 // The layout of a reply (ICAO Annex 10 Vol. IV §3.1.2.2.4 and §3.1.2.2.5), in
 // ticks from the first edge of the preamble.
 const (
@@ -21,9 +23,8 @@ const (
 // (ticks of the second half): the filter matched to the difference of the two
 // symbols, blind to a constant level because the weights add up to zero.
 type bitWeights struct {
-	w0, w1, w2, w3 int32
-	adv            int32 // samples to the first sample of the next bit
-	next           int32 // its phase
+	w0, w1, w2, w3 int16
+	adv, next      int // samples to the first sample of the next bit, and its phase
 
 	// In units of A/T: the mean of d for a 1 and for a 0 (the decision level
 	// halfway between them), half the distance between them, and what the
@@ -50,8 +51,8 @@ func buildWeights(perSample int) []bitWeights {
 			before += overlap(lo, hi, p-halfBit, p) * w[k]
 			after += overlap(lo, hi, p+bitTicks, p+bitTicks+halfBit) * w[k]
 		}
-		out[p] = bitWeights{w0: int32(w[0]), w1: int32(w[1]), w2: int32(w[2]), w3: int32(w[3]),
-			adv: int32((p + bitTicks) / perSample), next: int32((p + bitTicks) % perSample),
+		out[p] = bitWeights{w0: int16(w[0]), w1: int16(w[1]), w2: int16(w[2]), w3: int16(w[3]),
+			adv: (p + bitTicks) / perSample, next: (p + bitTicks) % perSample,
 			mid: float32(one+zero) / 2, half: float32(one-zero) / 2, before: float32(before), after: float32(after)}
 	}
 	return out
@@ -60,126 +61,90 @@ func buildWeights(perSample int) []bitWeights {
 // slice holds the decisions of one message at one start tick.
 type slice struct {
 	weights []bitWeights
-	raw     [longBits]int32 // decision values d
+	raw     [longBits]int16 // decision values d
 	n       int             // bits read
-	phase   int32           // of bit 0
+	phase   int             // of bit 0
 	unit    float32         // A/T, the amplitude in the scale of the decision values
-
-	// word[0] has bits 0…55 and word[1] bits 56…111, the first one highest.
-	word [2]uint64
-	// margin[k] adds the distances of the decision values of word k from
-	// their level.
-	margin [2]int32
+	data    [longBits / 8]byte
+	margin  [2]int32 // the distances of the decision values from their level, by half
 }
 
-const wordBits = shortBits
+const halfBytes = shortBits / 8
 
-// glance is the clarity of the first glanceBits bits alone: enough to dismiss
-// most of what only looked like a preamble, for a tenth of the work.
-func (s *slice) glance(m []uint16, perSample, start int) float32 {
-	idx, p := start/perSample, int32(start%perSample)
-	var sum, half float32
-	for range glanceBits {
+// levels is what the kernels take: mid, before and after in decision values.
+func (s *slice) levels() (l simd.LevelsPPM24) {
+	for p := range s.weights[:5] {
 		w := &s.weights[p]
-		x := (*[4]uint16)(m[idx : idx+4])
-		d := w.w0*int32(x[0]) + w.w1*int32(x[1]) + w.w2*int32(x[2]) + w.w3*int32(x[3])
-		sum += abs32(float32(d) - (w.mid+(w.before+w.after)/2)*s.unit)
-		half += w.half
-		idx += int(w.adv)
-		p = w.next
+		l.Mid[p], l.Before[p], l.After[p] = toLevel(w.mid*s.unit), toLevel(w.before*s.unit), toLevel(w.after*s.unit)
 	}
-	return sum / (half * s.unit)
+	return l
 }
 
-const glanceBits = 10
+// toLevel cuts the fraction off; no real amplitude reaches the limits.
+func toLevel(x float32) int16 { return int16(max(-15000, min(x, 15000))) }
 
-// read decides the 56 bits of word k of the message whose data starts at tick
-// start (from the first sample of m), against the mean decision level: the
+// read decides half k (0 or 1) of the bits of the message whose data starts at
+// tick start (from the first sample of m), against the mean decision level: the
 // neighbours are unknown, so half of what each could add is assumed.
-func (s *slice) read(m []uint16, perSample, start, k int) {
-	var level [8]int32
-	for p := range s.weights {
-		w := &s.weights[p]
-		level[p] = int32((w.mid + (w.before+w.after)/2) * s.unit)
-	}
+func (s *slice) read(m []uint16, start, k int) {
+	per := len(s.weights)
 	if k == 0 {
-		s.phase = int32(start % perSample)
+		s.phase = start % per
 	}
-	t := start + k*wordBits*bitTicks
-	idx, p := t/perSample, int32(t%perSample)
-	raw := s.raw[k*wordBits : (k+1)*wordBits]
-	var word uint64
-	var margin int32
+	t := start + k*shortBits*bitTicks
+	raw, dst := s.raw[k*shortBits:(k+1)*shortBits], s.data[k*halfBytes:(k+1)*halfBytes]
+	s.n = (k + 1) * shortBits
+	if per == 5 {
+		simd.SlicePPM24(raw, m[t/5:], t%5)
+		var level [8]int16
+		for p := range s.weights {
+			w := &s.weights[p]
+			level[p] = toLevel((w.mid + (w.before+w.after)/2) * s.unit)
+		}
+		s.margin[k] = simd.DecidePPM24(dst, raw, &level, t%5)
+		return
+	}
+	at, p := t/per, t%per
+	var margin float32
 	for i := range raw {
 		w := &s.weights[p]
-		x := (*[4]uint16)(m[idx : idx+4])
-		d := w.w0*int32(x[0]) + w.w1*int32(x[1]) + w.w2*int32(x[2]) + w.w3*int32(x[3])
-		raw[i] = d
-		e := level[p&7] - d // negative for a 1
-		sign := e >> 31
-		word = word<<1 | uint64(uint32(e)>>31)
-		margin += (e ^ sign) - sign
-		idx += int(w.adv)
+		x := (*[4]uint16)(m[at : at+4])
+		raw[i] = w.w0*int16(x[0]) + w.w1*int16(x[1]) + w.w2*int16(x[2]) + w.w3*int16(x[3])
+		e := float32(raw[i]) - (w.mid+(w.before+w.after)/2)*s.unit
+		dst[i/8] <<= 1
+		if e > 0 {
+			dst[i/8] |= 1
+		}
+		margin += abs32(e)
+		at += w.adv
 		p = w.next
 	}
-	s.word[k], s.margin[k] = word, margin
-	s.n = (k + 1) * wordBits
+	s.margin[k] = int32(margin)
 }
 
 // clarity is the mean distance of the first n bits from their decision level,
 // 1 for a clean message of the amplitude its preamble announced.
 func (s *slice) clarity(n int) float32 {
-	// The phase of the bits repeats after at most len(weights) of them.
-	var half float32
+	var half float32 // the mean over the phases the bits take, in turns
 	p := s.phase
 	for range s.weights {
 		half += s.weights[p].half
 		p = s.weights[p].next
 	}
-	half /= float32(len(s.weights))
 	sum := s.margin[0]
-	if n > wordBits {
+	if n > shortBits {
 		sum += s.margin[1]
 	}
-	return float32(sum) / (float32(n) * half * s.unit)
+	return float32(sum) * float32(len(s.weights)) / (float32(n) * half * s.unit)
 }
 
 // refine decides all bits again, each against the level that the current
 // decisions about its neighbours give it, and reports whether any changed. At
-// 2.4 MS/s this finds as much as sequence, in a quarter of the time.
+// 2.4 MS/s this finds as much as sequence, in a fraction of the time.
 func (s *slice) refine() (changed bool) {
-	// level[p][2·previous+next]
-	var level [8][4]int32
-	for p := range s.weights {
-		w := &s.weights[p]
-		level[p] = [4]int32{
-			int32((w.mid + w.before) * s.unit), int32((w.mid + w.before + w.after) * s.unit),
-			int32(w.mid * s.unit), int32((w.mid + w.after) * s.unit)}
-	}
-	p := s.phase
-	prev := uint64(1) // the preamble leaves silence before the first bit
-	was := s.word
-	for k := range s.n / wordBits {
-		// bits: previous, the word, next.
-		next := uint64(0)
-		if k == 0 && s.n > wordBits {
-			next = was[1] >> (wordBits - 1)
-		}
-		line := prev<<(wordBits+1) | was[k]<<1 | next
-		prev = was[k] & 1
-		var word uint64
-		var margin int32
-		for i, d := range s.raw[k*wordBits : (k+1)*wordBits] {
-			win := line >> uint(wordBits-1-i)
-			e := level[p&7][(win>>1)&2|win&1] - d
-			sign := e >> 31
-			word = word<<1 | uint64(uint32(e)>>31)
-			margin += (e ^ sign) - sign
-			p = s.weights[p].next
-		}
-		s.word[k], s.margin[k] = word, margin
-	}
-	return s.word != was
+	was, lv := s.data, s.levels()
+	s.margin = [2]int32{simd.RefinePPM24(s.data[:s.n/8], was[:], s.raw[:s.n], &lv, s.phase)}
+	return s.data != was
 }
 
 // sequence decides all bits together: of all bit sequences, the one whose
@@ -206,7 +171,7 @@ func (s *slice) sequence() (changed bool) {
 			}
 			expect[p][v] = e * s.unit
 		}
-		weight[p] = 1 / float32(w.w0*w.w0+w.w1*w.w1+w.w2*w.w2+w.w3*w.w3)
+		weight[p] = 1 / float32(int(w.w0)*int(w.w0)+int(w.w1)*int(w.w1)+int(w.w2)*int(w.w2)+int(w.w3)*int(w.w3))
 	}
 	// cost[2·this+next] of the best sequence so far. The preamble leaves
 	// silence before the first bit, as a previous 1 does.
@@ -237,19 +202,19 @@ func (s *slice) sequence() (changed bool) {
 	if cost[2] < cost[0] {
 		v = 2
 	}
-	was := s.word
-	s.word = [2]uint64{}
+	was := s.data
+	clear(s.data[:s.n/8])
 	for i := s.n - 1; i >= 0; i-- {
 		this := v >> 1
-		s.word[i/wordBits] |= uint64(this) << (wordBits - 1 - i%wordBits)
+		s.data[i/8] |= this << (7 - i%8)
 		v = from[i]>>v&1<<1 | this
 	}
-	return s.word != was
+	return s.data != was
 }
 
 // certainty is the distance of bit i from its decision level.
 func (s *slice) certainty(i int) float32 {
-	p := (int(s.phase) + i*bitTicks) % len(s.weights)
+	p := (s.phase + i*bitTicks) % len(s.weights)
 	w := &s.weights[p]
 	level := w.mid
 	if i > 0 && s.bit(i-1) == 0 {
@@ -261,21 +226,10 @@ func (s *slice) certainty(i int) float32 {
 	return abs32(float32(s.raw[i])-level*s.unit) / (w.half * s.unit)
 }
 
-func (s *slice) bit(i int) uint64 {
-	return s.word[i/wordBits] >> (wordBits - 1 - i%wordBits) & 1
-}
+func (s *slice) bit(i int) byte { return s.data[i/8] >> (7 - i%8) & 1 }
 
 // weakShare: a wrong bit carries less than this share of the mean certainty.
 const weakShare = 0.7
 
 // weak reports whether bit i of n is an uncertain one.
 func (s *slice) weak(i, n int) bool { return s.certainty(i) < weakShare*s.clarity(n) }
-
-// pack writes the decisions as bytes, first bit first (§3.1.2.3.1).
-func (s *slice) pack(dst *[14]byte) {
-	for k, w := range s.word[:s.n/wordBits] {
-		for i := range 7 {
-			dst[7*k+i] = byte(w >> (48 - 8*i))
-		}
-	}
-}

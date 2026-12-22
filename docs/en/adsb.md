@@ -50,8 +50,8 @@ Share of the simulated messages received, `Fix: 1`, by the peak power of the pul
 
 | Signal to noise | 2.4 MS/s | 2.0 MS/s |
 |---|---|---|
-| 10 dB | 36 % | |
-| 12 dB | 83 % | 32 % |
+| 10 dB | 34 % | |
+| 12 dB | 82 % | 31 % |
 | 15 dB | 99 % | 73 % |
 | 20 dB | 100 % | 99 % |
 
@@ -59,6 +59,6 @@ At 2.0 MS/s a pulse is exactly one sample long; when it falls between two of the
 
 ## CPU
 
-Processor time per second of signal at 2.4 MS/s, on a Core i7-7700K (2017) with AVX2: 0.8 % of a core on a quiet band,
-1.6 % with 1500 messages per second, 3 % in the densest traffic tried. The magnitude and the search for preambles have
-SSE2, AVX2 and NEON kernels. No figure has been measured on ARM hardware yet.
+Processor time per second of signal at 2.4 MS/s, one bit corrected, on a Raspberry Pi 4 held at 1.5 GHz: 2.4 % of one
+core on a quiet band, 3.3 % with 1500 messages per second, 5.5 % with 5000. On a desktop processor of 2017 it is under
+1 % in every case. Everything that sees each sample or each bit has a NEON (arm64) and an SSE2 (amd64) kernel.

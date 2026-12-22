@@ -12,47 +12,18 @@ import (
 // fullScale is the magnitude of a full-scale sine wave: 0 dBFS.
 const fullScale = 127.5 * simd.Mag8Scale
 
-// magTable is the magnitude of all 65536 (I, Q) byte pairs for one DC offset,
-// the fast path where simd has no vector code.
-type magTable struct {
-	dcI, dcQ float32
-	v        []uint16
-}
-
-func (t *magTable) build(dcI, dcQ float32) {
-	if t.v == nil {
-		t.v = make([]uint16, 1<<16)
-	}
-	t.dcI, t.dcQ = dcI, dcQ
-	for i := range t.v {
-		t.v[i] = simd.Magnitude8(byte(i), byte(i>>8), dcI, dcQ)
-	}
-}
-
-func (t *magTable) convert(dst []uint16, src []byte) (sum uint64) {
-	src = src[:2*len(dst)]
-	v := (*[1 << 16]uint16)(t.v)
-	for i := range dst {
-		m := v[binary.LittleEndian.Uint16(src[2*i:])]
-		dst[i] = m
-		sum += uint64(m)
-	}
-	return sum
-}
-
 // frontEnd turns IQ of any format into magnitudes, removes the DC offset of
 // the receiver and follows the noise.
 type frontEnd struct {
 	format   driver.Format
 	dcRemove bool
-	table    bool // use the table instead of the kernel
 
 	dcI, dcQ float32 // estimate, LSB of the 8-bit scale
+	zI, zQ   uint16  // the same for the kernel
 	dcN      int
 	dcSumI   uint64
 	dcSumQ   uint64
 	dcSettle bool
-	lut      magTable
 
 	noise noiseFloor
 }
@@ -63,10 +34,7 @@ const zero8 = 127.5
 func (f *frontEnd) init(format driver.Format, dcRemove bool) {
 	f.format, f.dcRemove = format, dcRemove
 	f.dcI, f.dcQ = zero8, zero8
-	f.table = simd.Impl() == "generic"
-	if f.table && format == driver.FormatCU8 {
-		f.lut.build(zero8, zero8)
-	}
+	f.zI, f.zQ = simd.DC8(zero8), simd.DC8(zero8)
 	f.noise.reset()
 }
 
@@ -82,12 +50,8 @@ func (f *frontEnd) convert(dst []uint16, src []byte) {
 		var sum uint64
 		switch f.format {
 		case driver.FormatCU8:
-			if f.table {
-				sum = f.lut.convert(dst[:n], src)
-			} else {
-				sum = simd.MagnitudeCU8(dst[:n], src, f.dcI, f.dcQ)
-			}
-			if f.dcRemove && f.noise.runs%16 == 0 {
+			sum = simd.MagnitudeCU8(dst[:n], src, f.zI, f.zQ)
+			if f.dcRemove && f.noise.runs%dcEvery == 0 {
 				f.observeDC(src[:2*n])
 			}
 		case driver.FormatCS16:
@@ -120,8 +84,11 @@ func magFloat(x, y, scale float32) uint16 {
 	return uint16(r)
 }
 
-// observeDC averages the bytes of one run in sixteen; about four times per
-// second the estimate follows. The messages do not disturb it: their carrier
+// dcEvery: observeDC sees one run in so many.
+const dcEvery = 64
+
+// observeDC averages the bytes of some runs; about four times per second the
+// estimate follows. The messages do not disturb it: their carrier
 // is off the centre and averages out.
 func (f *frontEnd) observeDC(src []byte) {
 	for i := 0; i+1 < len(src); i += 2 {
@@ -129,7 +96,7 @@ func (f *frontEnd) observeDC(src []byte) {
 		f.dcSumQ += uint64(src[i+1])
 	}
 	f.dcN += len(src) / 2
-	if f.dcN < 128*noiseRun {
+	if f.dcN < 32*noiseRun {
 		return
 	}
 	mi, mq := float32(f.dcSumI)/float32(f.dcN), float32(f.dcSumQ)/float32(f.dcN)
@@ -139,9 +106,7 @@ func (f *frontEnd) observeDC(src []byte) {
 	}
 	f.dcSettle = true
 	f.dcI, f.dcQ = mi, mq
-	if d := max(abs32(mi-f.lut.dcI), abs32(mq-f.lut.dcQ)); f.table && d > 0.1 {
-		f.lut.build(mi, mq)
-	}
+	f.zI, f.zQ = simd.DC8(mi), simd.DC8(mq)
 }
 
 func abs32(x float32) float32 { return max(x, -x) }
@@ -158,10 +123,11 @@ type noiseFloor struct {
 }
 
 const (
-	noiseEvery    = 32
+	noiseEvery    = 128   // runs between two estimates
+	noiseFirst    = 32    // the first one comes sooner
 	noiseQuantile = 5     // the lowest 1/5
 	noiseBias     = 1.028 // mean of Rayleigh runs of 256 over their 20 % quantile
-	noiseLeast    = 8     // magnitude units: a dead input still has a level
+	noiseLeast    = 3     // magnitude units: a dead input still has a level
 )
 
 func (n *noiseFloor) reset() { n.n, n.runs, n.mean = 0, 0, 0 }
@@ -170,17 +136,17 @@ func (n *noiseFloor) observe(sum uint32) {
 	n.ring[n.runs%uint64(len(n.ring))] = sum
 	n.runs++
 	n.n = min(n.n+1, len(n.ring))
-	if n.runs%noiseEvery != 0 && n.runs > noiseEvery {
+	if n.runs%noiseEvery != 0 && n.runs != noiseFirst {
 		return
 	}
 	s := n.ring
 	v := s[:n.n]
 	slices.Sort(v)
 	q := max(float32(v[len(v)/noiseQuantile])/noiseRun*noiseBias, noiseLeast)
-	if n.mean == 0 || n.runs <= noiseEvery {
+	if n.runs <= noiseEvery {
 		n.mean = q
 	} else {
-		n.mean += (q - n.mean) / 4
+		n.mean += (q - n.mean) / 2
 	}
 }
 

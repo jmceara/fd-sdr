@@ -50,8 +50,8 @@ amostrada (`go test -v -run Sensitivity ./adsb`):
 
 | Sinal/ruído | 2,4 MS/s | 2,0 MS/s |
 |---|---|---|
-| 10 dB | 36 % | |
-| 12 dB | 83 % | 32 % |
+| 10 dB | 34 % | |
+| 12 dB | 82 % | 31 % |
 | 15 dB | 99 % | 73 % |
 | 20 dB | 100 % | 99 % |
 
@@ -59,6 +59,6 @@ Em 2,0 MS/s um pulso dura exatamente uma amostra; quando cai entre duas, perde m
 
 ## CPU
 
-Tempo de processador por segundo de sinal a 2,4 MS/s, em um Core i7-7700K (2017) com AVX2: 0,8 % de um núcleo com a faixa
-calma, 1,6 % com 1500 mensagens por segundo, 3 % no tráfego mais denso testado. A magnitude e a busca de preâmbulos têm
-kernels SSE2, AVX2 e NEON. Ainda não há medida em hardware ARM.
+Tempo de processador por segundo de sinal a 2,4 MS/s, com correção de um bit, em um Raspberry Pi 4 fixo em 1,5 GHz: 2,4 %
+de um núcleo com a faixa quieta, 3,3 % com 1500 mensagens por segundo, 5,5 % com 5000. Em um processador de mesa de 2017
+fica abaixo de 1 % em todos os casos. Tudo que passa por cada amostra ou por cada bit tem kernel NEON (arm64) e SSE2 (amd64).

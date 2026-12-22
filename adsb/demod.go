@@ -73,21 +73,20 @@ const (
 	block = 32 * noiseRun
 	// lookAhead samples after a start are needed to decode it at any phase.
 	lookAhead = (longTicks+2*halfBit)/5 + 8
-	// gateLevel: the preamble's eight samples must add up to this many times
-	// the noise. Noise alone passes about once in 500 samples.
-	gateLevel = 1.5
-	maxRun    = 6 // consecutive positions of one preamble
+	// gateLevel: the preamble's eight samples must exceed the eight silent ones
+	// by this much of the noise each. The pulses of a preamble of amplitude A
+	// cover 24 of the 40 ticks of theirs, so A adds 0.6·A.
+	gateLevel = 0.75
 
 	// Limits of a candidate, all found by experiment on simulated and recorded
 	// traffic: past them the messages lost are few and the time saved is a lot.
-	minAmplitude = 1.4  // of the pulses over the noise mean
-	maxSilence   = 0.8  // mean level of the silences over the pulses
-	minPulse     = 0.4  // weakest pulse over the mean
-	minShare     = 0.6  // of the best start tick, for another to be tried
-	stronger     = 1.25 // amplitude over the message being received: 2 dB
-	minGlance    = 0.5  // clarity of the first bits
-	minClarity   = 0.6  // clarity of the first 56 bits
-	maxClarity   = 2.5  // above it the preamble was not of this message
+	minAmplitude = 1.4 // of the pulses over the noise mean
+	maxSilence   = 0.9 // mean level of the silences over the pulses
+	minPulse     = 0.4 // weakest pulse over the mean
+	minShare     = 0.7 // of the best start tick, for another to be tried
+	stronger     = 1.1 // amplitude over the message being received: 0.8 dB
+	minClarity   = 0.5 // clarity of the first 56 bits
+	maxClarity   = 2.1 // above it the preamble was not of this message
 )
 
 // Demodulator turns samples into frames. Not safe for concurrent use.
@@ -113,6 +112,7 @@ type Demodulator struct {
 	last  Frame
 	frame Frame // the one being decoded or delivered
 	s     slice
+	score starts
 	stats Stats
 	ac    modeAC
 }
@@ -246,7 +246,7 @@ func (d *Demodulator) search() {
 		return // not one run of noise seen yet
 	}
 	mask := d.mask[:count/8]
-	d.pre.gate(mask, d.m[from:d.fill], uint16(min(gateLevel*8*noise*d.sensitivity, 65535)))
+	d.pre.gate(mask, d.m[from:d.fill], uint16(min(gateLevel*8*noise*d.sensitivity, 32767)))
 	base := d.base()
 	next := 0 // positions before it belong to a finished candidate
 	for w := 0; w < len(mask); w += 8 {
@@ -261,11 +261,11 @@ func (d *Demodulator) search() {
 		for word != 0 {
 			j := 8*w + bits.TrailingZeros64(word)
 			word &= word - 1
-			if j < next || !d.pre.four(d.m, from+j) {
+			if j < next {
 				continue
 			}
 			run := 1
-			for run < maxRun && j+run < count && mask[(j+run)>>3]&(1<<((j+run)&7)) != 0 && d.pre.four(d.m, from+j+run) {
+			for run < maxRun && j+run < count && mask[(j+run)>>3]&(1<<((j+run)&7)) != 0 {
 				run++
 			}
 			next = j + run
@@ -281,24 +281,13 @@ func (d *Demodulator) search() {
 // candidate decodes the preamble that starts in one of run positions from j.
 func (d *Demodulator) candidate(base uint64, j, run int) {
 	per := d.clk.perSample
-	var score [maxRun * 6]float32
-	n := run * per
-	best := 0
-	for i := range run {
-		quiet := d.pre.silence(d.m, j+i)
-		for p := range per {
-			t := i*per + p
-			score[t] = d.pre.fit(d.m, j+i, p, quiet)
-			if score[t] > score[best] {
-				best = t
-			}
-		}
-	}
+	score := &d.score
+	best := d.pre.fit(score, d.m, j, run)
 	top := score[best]
 	at, phase := j+best/per, best%per
-	amp := top * d.pre.gain[phase]
+	amp := d.pre.amplitude(top, phase)
 	if amp < minAmplitude*d.front.noise.mean*d.sensitivity ||
-		d.pre.silence(d.m, at) > maxSilence*amp || d.pre.weakest(d.m, at, phase) < minPulse*amp {
+		float32(d.pre.silence(d.m, at)) > 8*maxSilence*amp || d.pre.weakest(d.m, at, phase) < minPulse*amp {
 		return
 	}
 	start := base + uint64(j*per)
@@ -309,16 +298,18 @@ func (d *Demodulator) candidate(base uint64, j, run int) {
 	}
 	d.stats.Preambles++
 	worst := hopeless
-	for try := 0; try < d.cfg.MaxTries && score[best] > minShare*top; try++ {
+	for try := 0; try < d.cfg.MaxTries && float32(score[best]) > minShare*float32(top); try++ {
 		f := &d.frame
-		v := d.decode(f, start+uint64(best), j*per+best, score[best]*d.pre.gain[best%per])
+		v := d.decode(f, start+uint64(best), j*per+best, d.pre.amplitude(score[best], best%per))
 		if v == accepted {
 			d.deliver(f, amp)
 			return
 		}
-		worst = max(worst, v)
+		if worst = max(worst, v); v == hopeless {
+			break // the other ticks are no better
+		}
 		score[best] = 0
-		for t := range n {
+		for t := range run * per {
 			if score[t] > score[best] {
 				best = t
 			}
@@ -341,36 +332,27 @@ func (d *Demodulator) decode(f *Frame, now uint64, at int, amp float32) verdict 
 	s := &d.s
 	data := at + preambleTicks
 	s.unit = amp / float32(per)
-	if s.glance(d.m, per, data) < minGlance {
-		return hopeless
-	}
-	s.read(d.m, per, data, 0)
+	s.read(d.m, data, 0)
 	clear := s.clarity(shortBits)
-	if clear < minClarity {
+	if clear < minClarity || clear > maxClarity {
 		return hopeless
 	}
-	s.pack(&f.Data)
-	if bitsOf(formatOf(f.Data[0])) == longBits || d.mayBeLong(f.Data[0]) {
-		s.read(d.m, per, data, 1)
-		s.pack(&f.Data)
+	if bitsOf(formatOf(s.data[0])) == longBits || d.mayBeLong(s.data[0]) {
+		s.read(d.m, data, 1)
 	}
+	f.Data = s.data
 	v := d.check.check(f, s, now)
-	if v != accepted && clear < maxClarity {
+	if v != accepted {
 		// Take the amplitude from the bits, then their mutual interference
 		// out of the decisions.
 		s.unit *= s.clarity(s.n)
-		again, times := s.refine, 2
+		again := s.refine
 		if per != 5 {
-			again, times = s.sequence, 1
+			again = s.sequence
 		}
-		for range times {
-			if !again() {
-				break
-			}
-			s.pack(&f.Data)
-			if v = max(v, d.check.check(f, s, now)); v == accepted {
-				break
-			}
+		if again() {
+			f.Data = s.data
+			v = max(v, d.check.check(f, s, now))
 		}
 	}
 	if v == accepted {

@@ -3,9 +3,10 @@ package adsb
 import (
 	"encoding/hex"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
-	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 func fromHex(t *testing.T, s string) []byte {
@@ -158,30 +159,50 @@ func TestGap_NoticesALossWithoutAHole(t *testing.T) {
 	}
 }
 
-// The table and the vector kernels give the same messages.
-func TestFrontEnd_TableAndKernelAgree(t *testing.T) {
+// Every set of kernels gives the same messages.
+func TestDemodulator_KernelsAgree(t *testing.T) {
 	rng := rand.New(rand.NewPCG(4, 4))
-	iq := make([]byte, 1<<18)
+	iq := make([]byte, 1<<20)
 	for i := range iq {
 		iq[i] = byte(max(0, min(255, 131+20*rng.NormFloat64())))
 	}
-	a := make([]uint16, len(iq)/2)
-	b := make([]uint16, len(iq)/2)
-	var table, kernel frontEnd
-	table.init(driver.FormatCU8, true)
-	kernel.init(driver.FormatCU8, true)
-	table.table, kernel.table = true, false
-	table.lut.build(zero8, zero8)
-	// Without DC steps the two are identical.
-	table.dcRemove, kernel.dcRemove = false, false
-	table.convert(a, iq)
-	kernel.convert(b, iq)
-	for i := range a {
-		if a[i] != b[i] {
-			t.Fatalf("sample %d: %d and %d", i, a[i], b[i])
+	// Messages of strong and weak pulses, at every phase and over one another.
+	msg := []byte{0x8D, 0x48, 0x40, 0xD6, 0x20, 0x2C, 0xC3, 0x71, 0xC3, 0x2C, 0xE0, 0x57, 0x60, 0x98}
+	for k := range 300 {
+		start, amp := 3000+k*1700, 30+rng.Float64()*90
+		pulse := func(tick int) {
+			for i := (start*5 + k%5 + tick) / 5; i <= (start*5+k%5+tick+5)/5; i++ {
+				o := overlap(i*5, i*5+5, start*5+k%5+tick, start*5+k%5+tick+halfBit)
+				iq[2*i] = byte(max(0, min(255, float64(iq[2*i])+amp*float64(o)/5)))
+			}
+		}
+		for _, at := range pulseTicks {
+			pulse(at)
+		}
+		for b := range longBits {
+			pulse(preambleTicks + 12*b + 6*int(1-msg[b/8]>>(7-b%8)&1))
 		}
 	}
-	if table.noise.mean != kernel.noise.mean {
-		t.Error("the noise differs")
+	was := simd.Impl()
+	defer simd.SetImpl(was)
+	var want []Frame
+	for _, name := range simd.Impls() {
+		simd.SetImpl(name)
+		var got []Frame
+		d, err := NewDemodulator(Config{Fix: 2, Sensitivity: 3}, func(f *Frame) { got = append(got, *f) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Process(iq)
+		d.Flush()
+		if len(got) < 100 {
+			t.Fatalf("%s: only %d messages", name, len(got))
+		}
+		if want == nil {
+			want = got
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %d messages differ from the %d of %s", name, len(got), len(want), simd.Impls()[0])
+		}
 	}
 }

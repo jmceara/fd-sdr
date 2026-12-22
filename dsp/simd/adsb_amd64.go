@@ -2,42 +2,48 @@
 
 package simd
 
-// magChunk bounds one kernel call so that its 32-bit lane sums cannot
-// overflow (each lane adds two values ≤ Mag8Max per 8 or 16 samples).
+// magChunk bounds one kernel call so that its 32-bit lane sums cannot overflow.
 const magChunk = 1 << 16
 
-// magCU8SSE2 and magCU8AVX2 convert n samples (a multiple of 8 and of 16) and
-// return the sum. k = [dcI, dcQ, Mag8Scale, 0.5, Mag8Max].
+// magCU8SSE2 converts n samples (a multiple of 8) and returns the sum.
 //
 //go:noescape
-func magCU8SSE2(dst *uint16, src *byte, n int, k *[5]float32) uint64
+func magCU8SSE2(dst *uint16, src *byte, n int, dcI, dcQ uint16) uint64
 
-//go:noescape
-func magCU8AVX2(dst *uint16, src *byte, n int, k *[5]float32) uint64
-
-// gate24SSE2 writes n bytes of flags (eight positions each), gate24AVX2 n
-// pairs of bytes.
+// gate24SSE2 writes n ≥ 1 bytes of flags, eight positions each.
 //
 //go:noescape
-func gate24SSE2(dst *byte, m *uint16, n int, floor uint16)
+func gate24SSE2(dst *byte, m *uint16, n int, rise uint16)
+
+// slicePPM24SSE2 writes n decision values, a multiple of 8.
+//
+//go:noescape
+func slicePPM24SSE2(raw *int16, m *uint16, n, phase int)
+
+// decidePPM24SSE2 and refinePPM24SSE2 decide n ≥ 1 bytes of bits. They take
+// the levels from inTurn.
+//
+//go:noescape
+func decidePPM24SSE2(dst *byte, raw *int16, n int, level *[16]int16, phase int) int32
 
 //go:noescape
-func gate24AVX2(dst *byte, m *uint16, n int, floor uint16)
+func refinePPM24SSE2(dst, was *byte, raw *int16, n int, lv *[3][16]int16, phase int) int32
 
-func magnitudeCU8(dst []uint16, src []byte, dcI, dcQ float32) uint64 {
+// inTurn lays the levels of the five phases out in the order in which the bits
+// take them, 0 2 4 1 3 and again, so that eight in a row are one load.
+func inTurn(dst *[16]int16, lv *[8]int16) {
+	a, b, c, d, e := lv[0], lv[2], lv[4], lv[1], lv[3]
+	*dst = [16]int16{a, b, c, d, e, a, b, c, d, e, a, b, c, d, e, a}
+}
+
+func magnitudeCU8(dst []uint16, src []byte, dcI, dcQ uint16) uint64 {
 	n := len(dst)
 	src = src[:2*n]
 	m := 0
 	var sum uint64
 	if level != levelGeneric {
-		k := [5]float32{dcI, dcQ, Mag8Scale, 0.5, Mag8Max}
-		if level == levelAVX2 {
-			for ; n-m >= 16; m += min(magChunk, (n-m)&^15) {
-				sum += magCU8AVX2(&dst[m], &src[2*m], min(magChunk, (n-m)&^15), &k)
-			}
-		}
 		for ; n-m >= 8; m += min(magChunk, (n-m)&^7) {
-			sum += magCU8SSE2(&dst[m], &src[2*m], min(magChunk, (n-m)&^7), &k)
+			sum += magCU8SSE2(&dst[m], &src[2*m], min(magChunk, (n-m)&^7), dcI, dcQ)
 		}
 	}
 	if m < n {
@@ -46,18 +52,38 @@ func magnitudeCU8(dst []uint16, src []byte, dcI, dcQ float32) uint64 {
 	return sum
 }
 
-func preambleGate24(dst []byte, m []uint16, floor uint16) {
-	n := len(dst)
-	b := 0
-	if level == levelAVX2 && n >= 2 {
-		b = n &^ 1
-		gate24AVX2(&dst[0], &m[0], n/2, floor)
+func preambleGate24(dst []byte, m []uint16, rise uint16) {
+	if level == levelGeneric {
+		PreambleGate24Generic(dst, m, rise)
+		return
 	}
-	if level != levelGeneric && b < n {
-		gate24SSE2(&dst[b], &m[8*b], n-b, floor)
-		b = n
+	gate24SSE2(&dst[0], &m[0], len(dst), rise)
+}
+
+func slicePPM24(raw []int16, m []uint16, phase int) {
+	if level == levelGeneric {
+		SlicePPM24Generic(raw, m, phase)
+		return
 	}
-	if b < n {
-		PreambleGate24Generic(dst[b:], m[8*b:], floor)
+	slicePPM24SSE2(&raw[0], &m[0], len(raw), phase)
+}
+
+func decidePPM24(dst []byte, raw []int16, lv *[8]int16, phase int) int32 {
+	if level == levelGeneric {
+		return DecidePPM24Generic(dst, raw, lv, phase)
 	}
+	var turn [16]int16
+	inTurn(&turn, lv)
+	return decidePPM24SSE2(&dst[0], &raw[0], len(dst), &turn, phase)
+}
+
+func refinePPM24(dst, was []byte, raw []int16, lv *LevelsPPM24, phase int) int32 {
+	if level == levelGeneric {
+		return RefinePPM24Generic(dst, was, raw, lv, phase)
+	}
+	var turn [3][16]int16
+	inTurn(&turn[0], &lv.Mid)
+	inTurn(&turn[1], &lv.Before)
+	inTurn(&turn[2], &lv.After)
+	return refinePPM24SSE2(&dst[0], &was[0], &raw[0], len(dst), &turn, phase)
 }
