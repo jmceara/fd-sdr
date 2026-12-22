@@ -25,6 +25,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `driver/iqfile` | reprodução e gravação de arquivos IQ, com um JSON ao lado |
 | `driver/fake` | fonte sintética para testes |
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
+| `eeprom` | renomeia um dongle (serial e, se quiser, fabricante e produto) com o `rtl_eeprom` externo: acha a ferramenta, confere se o dongle está livre, faz cópia do EEPROM, exige confirmação digitada, relê o que gravou e traz a interface HTTP pronta ([página](docs/pt/eeprom.md)) |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
 | `autogain` | ganho inteligente de receptores de 8 bits: move a tabela de ganhos conforme a saturação e o piso de ruído |
 | `adsb` | receptor Mode S / ADS-B em 1090 MHz: amostras IQ em quadros com marca de tempo de 12 MHz e nível de sinal ([página](docs/pt/adsb.md)) |
@@ -72,6 +73,7 @@ receptor importa o outro; a aplicação hospedeira liga os dois. Programas separ
 | [Ferramentas de linha de comando](docs/pt/ferramentas.md) | `sdrprobe`, `iqrec` e `adsbprobe` |
 | [Receptor ADS-B](docs/pt/adsb.md) | o demodulador de 1090 MHz: como funciona, o que ele encontra |
 | [Servir um dongle](docs/pt/serve.md) | servidores rtl_tcp e SpyServer sobre um dongle compartilhado |
+| [Renomear um dongle](docs/pt/eeprom.md) | o serial no EEPROM: por quê, os riscos, as proteções, a interface HTTP |
 | [Kit de plotagem](docs/pt/plotkit.md) | espectro e cascata para uma interface web |
 | [Compilação e testes](docs/pt/compilacao.md) | plataformas, testes, benchmarks |
 | [Como contribuir](CONTRIBUTING.pt.md) | padrões de código |

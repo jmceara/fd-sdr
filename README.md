@@ -25,6 +25,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `driver/iqfile` | IQ file replay and recording, with a JSON sidecar |
 | `driver/fake` | synthetic source for tests |
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
+| `eeprom` | renames a dongle (serial, optionally manufacturer and product) with the external `rtl_eeprom`: tool discovery, free check, EEPROM backup, typed confirmation, read-back and a ready-made HTTP interface ([page](docs/en/eeprom.md)) |
 | `channelizer` | overlap-save filter bank: many narrow channels from one wide capture |
 | `autogain` | smart gain of 8-bit receivers: steps the gain table from the clipping and the noise floor |
 | `adsb` | Mode S / ADS-B receiver at 1090 MHz: IQ samples to frames with a 12 MHz timestamp and a signal level ([page](docs/en/adsb.md)) |
@@ -72,6 +73,7 @@ receiver imports the other; the host application connects them. Separate program
 | [Command-line tools](docs/en/tools.md) | `sdrprobe`, `iqrec` and `adsbprobe` |
 | [ADS-B receiver](docs/en/adsb.md) | the 1090 MHz demodulator: how it works, what it finds |
 | [Serving a dongle](docs/en/serve.md) | rtl_tcp and SpyServer servers on a shared dongle |
+| [Renaming a dongle](docs/en/eeprom.md) | the serial in the EEPROM: why, the risks, the safeguards, the HTTP interface |
 | [Plot kit](docs/en/plotkit.md) | spectrum and waterfall for a web interface |
 | [Building and testing](docs/en/building.md) | platforms, tests, benchmarks |
 | [Contributing](CONTRIBUTING.md) | coding standards |
