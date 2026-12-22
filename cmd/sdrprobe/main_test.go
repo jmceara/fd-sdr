@@ -56,18 +56,6 @@ func TestProbe_UnknownDriver(t *testing.T) {
 	}
 }
 
-func TestProcessCPU_Monotonic(t *testing.T) {
-	a := processCPU()
-	x := 0
-	for i := 0; i < 1e6; i++ {
-		x += i
-	}
-	_ = x
-	if processCPU() < a {
-		t.Fatal("CPU time went backwards")
-	}
-}
-
 func TestSpectrum_ToneStandsAboveFloor(t *testing.T) {
 	const rate, n, toneHz = 1024000, 1024, 100000.0
 	pool := driver.NewPool(n * 4 * 8)

@@ -30,6 +30,7 @@ import (
 	"github.com/jmceara/fd-sdr/driver/airspyhf"
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 	"github.com/jmceara/fd-sdr/driver/soapy"
+	"github.com/jmceara/fd-sdr/internal/cputime"
 	"github.com/jmceara/fd-sdr/version"
 )
 
@@ -357,7 +358,7 @@ func probe(o options) error {
 	consumed := make(chan struct{})
 	go func() { c.consume(); close(consumed) }()
 
-	cpu0 := processCPU()
+	cpu0 := cputime.Process()
 	t0 := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(o.seconds*float64(time.Second)))
 	defer cancel()
@@ -378,7 +379,7 @@ func probe(o options) error {
 	}
 	_ = dev.Close()
 	el := time.Since(t0).Seconds()
-	cpu := processCPU() - cpu0
+	cpu := cputime.Process() - cpu0
 	close(c.ch)
 	<-consumed
 

@@ -39,6 +39,7 @@ go run ./cmd/sdrprobe -list                       # receivers found on this comp
 go run ./cmd/sdrprobe -doctor                     # why no dongle is found: library, USB driver, access rules
 go run ./cmd/sdrprobe -freq 125 -seconds 10       # read 10 s from the first RTL-SDR
 go run ./cmd/iqrec -freq 125 -seconds 5 -out capture.cu8
+go run ./cmd/adsbprobe -beast :30005                 # ADS-B: statistics on the screen, messages over TCP
 go test ./...                                     # no radio needed
 ```
 
@@ -51,7 +52,7 @@ go test ./...                                     # no radio needed
 | `sdrprobe -doctor -v` | Also lists every place searched for a library, and the environment. |
 | `sdrprobe -doctor -json` | The same report as JSON (it shows dongle serial numbers: check before pasting it in public). |
 | `sdrprobe -lib <file or folder>` | Use a library that is not in the usual places. |
-| `sdrprobe -h`, `iqrec -h` | Every option, with examples. |
+| `sdrprobe -h`, `iqrec -h`, `adsbprobe -h` | Every option, with examples. |
 
 The same report is in Go as the package `diag` (`diag.Run`), for a host application that wants to offer it.
 
@@ -68,7 +69,7 @@ receiver imports the other; the host application connects them. Separate program
 |---|---|
 | [Getting started](docs/en/getting-started.md) | add the library to a program, first samples |
 | [Drivers and native libraries](docs/en/drivers.md) | installation per system, search order, behaviour of each driver |
-| [Command-line tools](docs/en/tools.md) | `sdrprobe` and `iqrec` |
+| [Command-line tools](docs/en/tools.md) | `sdrprobe`, `iqrec` and `adsbprobe` |
 | [ADS-B receiver](docs/en/adsb.md) | the 1090 MHz demodulator: how it works, what it finds |
 | [Serving a dongle](docs/en/serve.md) | rtl_tcp and SpyServer servers on a shared dongle |
 | [Plot kit](docs/en/plotkit.md) | spectrum and waterfall for a web interface |

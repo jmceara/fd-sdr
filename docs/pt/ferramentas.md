@@ -37,6 +37,31 @@ go run ./cmd/iqrec -driver rtlsdr -freq 125 -rate 2048000 -seconds 5 -out captur
 go run ./cmd/iqrec -driver rtltcp -addr rtl_tcp://servidor:1234 -freq 125 -out remoto.cu8
 ```
 
+## adsbprobe
+
+Recebe Mode S e ADS-B em 1090 MHz ([como](adsb.md)), mostra estatísticas a cada segundo e serve as mensagens a outros
+programas.
+
+```bash
+go run ./cmd/adsbprobe                                   # primeiro RTL-SDR, maior ganho que não satura
+go run ./cmd/adsbprobe -beast :30005 -avr :30002         # alimenta outros programas
+go run ./cmd/adsbprobe -file captura.cu8 -print          # as mensagens de uma gravação
+go run ./cmd/adsbprobe -simulate teste.cu8 -seconds 10   # uma gravação sintética, para testar sem antena
+```
+
+| Opção | Significado |
+|---|---|
+| `-beast`, `-avr`, `-avrmlat` | saídas TCP: Beast binário, texto bruto, texto bruto com marca de tempo. Um endereço sem host (`:30005`) fica aberto à rede |
+| `-print`, `-mlat` | imprime cada mensagem, sem ou com a marca de tempo |
+| `-trusted`, `-squitters`, `-nofixed` | o que as saídas levam: só mensagens provadas pela paridade, só DF17/18, nenhuma corrigida |
+| `-file`, `-rate`, `-realtime`, `-loop` | uma gravação no lugar do receptor |
+| `-url` | um receptor remoto, ex.: `rtl_tcp://host:1234` |
+| `-gain` | `auto` (o maior, menos enquanto satura), `max`, `agc` ou dB |
+| `-fix` | bits errados corrigidos por mensagem: 0, 1 (padrão) ou 2 |
+| `-sensitivity`, `-tries` | procura mais as mensagens fracas, com mais CPU |
+| `-modeac`, `-df24`, `-nofixdf`, `-nodc` | respostas Mode A/C; DF24; sem correção do campo de formato; mantém o nível DC |
+| `-stats` | intervalo das estatísticas (padrão 1 s; 0 = só o resumo) |
+
 ## Opções comuns
 
 | Opção | Significado |

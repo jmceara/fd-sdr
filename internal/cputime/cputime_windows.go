@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package cputime
 
 import (
 	"time"
@@ -8,8 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// processCPU returns user+kernel CPU time of this process.
-func processCPU() time.Duration {
+// Process returns user+kernel CPU time of this process.
+func Process() time.Duration {
 	var c, e, k, u windows.Filetime
 	if err := windows.GetProcessTimes(windows.CurrentProcess(), &c, &e, &k, &u); err != nil {
 		return 0

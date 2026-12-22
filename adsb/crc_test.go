@@ -128,6 +128,36 @@ func TestGap_MeasuresWhatIsMissing(t *testing.T) {
 	step(3, 6009, 0, true)       // a new stream
 }
 
+// Samples lost below the driver leave no hole in the numbers, only a delay that
+// stays; jitter and one long stall that is caught up are not losses.
+func TestGap_NoticesALossWithoutAHole(t *testing.T) {
+	const n, rate = 24000, 2_400_000 // 10 ms blocks
+	run := func(late func(i int) int64) (missing int64, cuts int) {
+		var g Gap
+		for i := range 2000 { // 20 s
+			at := int64(1e18) + int64(i)*10e6 + int64(i%7)*2e6 + late(i)
+			if m, cut := g.Next(uint64(i), at, n, rate); cut {
+				missing += m
+				cuts++
+			}
+		}
+		return missing, cuts
+	}
+	if m, cuts := run(func(int) int64 { return 0 }); cuts != 0 {
+		t.Errorf("jitter taken for %d losses (%d samples)", cuts, m)
+	}
+	if m, cuts := run(func(i int) int64 { return int64(i) * 1000 }); cuts != 0 { // 100 ppm
+		t.Errorf("a slow oscillator taken for %d losses (%d samples)", cuts, m)
+	}
+	if m, cuts := run(func(i int) int64 { return max(0, 300e6-int64(max(0, i-700))*10e6) * int64(min(1, i/700)) }); cuts != 0 {
+		t.Errorf("a stall taken for %d losses (%d samples)", cuts, m)
+	}
+	m, cuts := run(func(i int) int64 { return int64(min(1, i/700)) * 50e6 })
+	if want := int64(rate / 20); cuts != 1 || m < want-rate/200 || m > want+rate/200 {
+		t.Errorf("50 ms lost: %d cuts, %d samples, want 1 and %d", cuts, m, want)
+	}
+}
+
 // The table and the vector kernels give the same messages.
 func TestFrontEnd_TableAndKernelAgree(t *testing.T) {
 	rng := rand.New(rand.NewPCG(4, 4))

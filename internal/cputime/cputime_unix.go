@@ -1,14 +1,14 @@
 //go:build linux || darwin
 
-package main
+package cputime
 
 import (
 	"syscall"
 	"time"
 )
 
-// processCPU returns user+system CPU time of this process.
-func processCPU() time.Duration {
+// Process returns user+system CPU time of this process.
+func Process() time.Duration {
 	var ru syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
 		return 0
