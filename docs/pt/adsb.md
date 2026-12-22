@@ -56,3 +56,9 @@ amostrada (`go test -v -run Sensitivity ./adsb`):
 | 20 dB | 100 % | 99 % |
 
 Em 2,0 MS/s um pulso dura exatamente uma amostra; quando cai entre duas, perde metade do contraste.
+
+## CPU
+
+Tempo de processador por segundo de sinal a 2,4 MS/s, em um Core i7-7700K (2017) com AVX2: 0,8 % de um núcleo com a faixa
+calma, 1,6 % com 1500 mensagens por segundo, 3 % no tráfego mais denso testado. A magnitude e a busca de preâmbulos têm
+kernels SSE2, AVX2 e NEON. Ainda não há medida em hardware ARM.

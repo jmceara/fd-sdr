@@ -56,3 +56,9 @@ Share of the simulated messages received, `Fix: 1`, by the peak power of the pul
 | 20 dB | 100 % | 99 % |
 
 At 2.0 MS/s a pulse is exactly one sample long; when it falls between two of them, half of its contrast is lost.
+
+## CPU
+
+Processor time per second of signal at 2.4 MS/s, on a Core i7-7700K (2017) with AVX2: 0.8 % of a core on a quiet band,
+1.6 % with 1500 messages per second, 3 % in the densest traffic tried. The magnitude and the search for preambles have
+SSE2, AVX2 and NEON kernels. No figure has been measured on ARM hardware yet.

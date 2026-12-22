@@ -1,3 +1,5 @@
+//go:build (!amd64 && !arm64) || purego
+
 package simd
 
 func magnitudeCU8(dst []uint16, src []byte, dcI, dcQ float32) uint64 {
