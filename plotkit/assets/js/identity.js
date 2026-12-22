@@ -22,6 +22,16 @@
   var SERIAL = /^[A-Za-z0-9]{1,8}$/;
   var TEXT = /^[A-Za-z0-9._-]([A-Za-z0-9 ._-]{0,22}[A-Za-z0-9._-])?$/;
 
+  // The keys are written in full so a tool can find every one that is used.
+  var RISKS = ["identity.risk_eeprom", "identity.risk_replug", "identity.risk_other", "identity.risk_undo"];
+  var HINTS = { windows: "identity.hint_windows", linux: "identity.hint_linux", darwin: "identity.hint_darwin" };
+  var ERRORS = {
+    no_tool: "identity.err_no_tool", not_found: "identity.err_not_found", mismatch: "identity.err_mismatch", busy: "identity.err_busy",
+    bad_token: "identity.err_bad_token", confirm: "identity.err_confirm", serial_used: "identity.err_serial_used",
+    no_change: "identity.err_no_change", bad_serial: "identity.err_bad_serial", bad_text: "identity.err_bad_text",
+    failed: "identity.err_failed", not_rtlsdr: "identity.err_not_rtlsdr"
+  };
+
   function t(k, p) { return AB.t ? AB.t(k, p) : k; }
   function esc(s) {
     return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
@@ -76,8 +86,7 @@
   }
 
   function osHint(st) {
-    var os = st && st.os === "windows" ? "windows" : st && st.os === "darwin" ? "darwin" : "linux";
-    return t("identity.hint_" + os);
+    return t(HINTS[st && st.os] || HINTS.linux);
   }
 
   AB.identity = { status: status, validate: validate, nextSerial: nextSerial, busyText: busyText, SERIAL: SERIAL, TEXT: TEXT };
@@ -121,8 +130,7 @@
       function fail(e) {
         busy = false;
         var code = (e && e.code) || "";
-        var text = t("identity.err_" + code);
-        if (text === "identity.err_" + code) text = "";
+        var text = ERRORS[code] ? t(ERRORS[code]) : "";
         frame(t("identity.title"), '<p class="parse err" role="alert">' + esc(text || t("identity.failed")) + "</p>" +
           (message(e) ? '<p class="small mono">' + esc(message(e)) + "</p>" : ""), btnClose());
       }
@@ -161,7 +169,7 @@
 
       function form(f) {
         var cur = ctx.current;
-        var risks = ["risk_eeprom", "risk_replug", "risk_other", "risk_undo"].map(function (k) { return "<li>" + esc(t("identity." + k)) + "</li>"; }).join("");
+        var risks = RISKS.map(function (k) { return "<li>" + esc(t(k)) + "</li>"; }).join("");
         var body = "<p>" + esc(who()) + "</p>" +
           '<dl class="kv"><dt>' + esc(t("identity.cur_serial")) + '</dt><dd class="mono">' + esc(cur.serial) + "</dd><dt>" + esc(t("identity.cur_manufacturer")) +
           "</dt><dd>" + esc(cur.manufacturer) + "</dd><dt>" + esc(t("identity.cur_product")) + "</dt><dd>" + esc(cur.product) + "</dd></dl>" +
