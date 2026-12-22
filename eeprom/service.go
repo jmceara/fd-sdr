@@ -23,7 +23,7 @@ var (
 	ErrBadToken   = errors.New("the check has expired or was already used: start again")
 	ErrConfirm    = errors.New("the confirmation does not match the serial the dongle will have")
 	ErrSerialUsed = errors.New("another attached dongle already has this serial")
-	ErrMismatch   = errors.New("the dongle at this place is not the one that was checked (its serial differs): refresh the list")
+	ErrMismatch   = errors.New("the dongle at this place is not the one that was checked (its serial differs): refresh the list; a dongle renamed a moment ago keeps its old serial in the list until it is unplugged and plugged in again")
 )
 
 // Unit is one RTL-SDR dongle as its application's device manager lists it.

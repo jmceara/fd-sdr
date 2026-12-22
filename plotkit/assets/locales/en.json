@@ -154,7 +154,7 @@
   "identity.err_text": "Use 1 to 24 letters, digits, spaces, dots, dashes or underscores.",
   "identity.err_no_tool": "rtl_eeprom was not found.",
   "identity.err_not_found": "This dongle is not in the list any more: refresh the list and try again.",
-  "identity.err_mismatch": "The dongle at this place is not the one that was listed: refresh the list and try again.",
+  "identity.err_mismatch": "The dongle at that position has another serial now: the list changed, or it was renamed and not replugged yet (unplug it and plug it in again). Look again.",
   "identity.err_busy": "The dongle is in use by another program.",
   "identity.err_bad_token": "The check expired: start again.",
   "identity.err_confirm": "The confirmation does not match the serial the dongle will have.",
