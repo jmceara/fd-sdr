@@ -27,6 +27,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
 | `autogain` | ganho inteligente de receptores de 8 bits: move a tabela de ganhos conforme a saturação e o piso de ruído |
+| `adsb` | receptor Mode S / ADS-B em 1090 MHz: amostras IQ em quadros com marca de tempo de 12 MHz e nível de sinal ([página](docs/pt/adsb.md)) |
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
 | `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário, os ajustes de nível, o filtro de período de uma página de contadores, a moldura de uma página de configurações e a aparência da página (temas, layouts, densidade, seguidos de uma página hospedeira) ([contrato](docs/pt/plotkit.md)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
@@ -68,6 +69,7 @@ receptor importa o outro; a aplicação hospedeira liga os dois. Programas separ
 | [Primeiros passos](docs/pt/primeiros-passos.md) | usar a biblioteca em um programa, primeiras amostras |
 | [Drivers e bibliotecas nativas](docs/pt/drivers.md) | instalação por sistema, ordem de busca, comportamento de cada driver |
 | [Ferramentas de linha de comando](docs/pt/ferramentas.md) | `sdrprobe` e `iqrec` |
+| [Receptor ADS-B](docs/pt/adsb.md) | o demodulador de 1090 MHz: como funciona, o que ele encontra |
 | [Servir um dongle](docs/pt/serve.md) | servidores rtl_tcp e SpyServer sobre um dongle compartilhado |
 | [Kit de plotagem](docs/pt/plotkit.md) | espectro e cascata para uma interface web |
 | [Compilação e testes](docs/pt/compilacao.md) | plataformas, testes, benchmarks |

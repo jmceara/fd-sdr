@@ -1,0 +1,58 @@
+# Receptor ADS-B
+
+*[English](../en/adsb.md)*
+
+O pacote `adsb` transforma as amostras IQ de um receptor sintonizado em 1090 MHz em quadros Mode S, cada um com marca de
+tempo de 12 MHz e nível de sinal. Foi escrito a partir das normas públicas (ICAO Anexo 10 Vol. IV, ICAO Doc 9684, RTCA
+DO-260B). Ele para no quadro: o significado das mensagens (posições, indicativos) fica para o programa que o usa.
+
+## Como usar
+
+`Demodulator` é o núcleo: entram amostras, saem quadros, sem goroutine. `Receiver` o executa atrás de qualquer
+`driver.Device`, ajusta a frequência, a taxa e o ganho, e mantém o relógio certo quando amostras se perdem.
+
+```go
+dev, err := rtlsdr.Open(rtlsdr.Options{Rate: adsb.Rate24})
+// ...
+rx, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Demod: adsb.Config{Fix: 1}}, func(f *adsb.Frame) {
+	fmt.Printf("%x %.1f dBFS\n", f.Bytes(), f.SignalDBFS())
+})
+err = rx.Run(ctx)
+```
+
+`OpenRecording` reproduz um arquivo de amostras no lugar de um receptor. `Server` com `AppendBeast`, `AppendAVR` ou
+`AppendAVRTime` alimenta outros programas por TCP.
+
+## O que ele recebe
+
+| | |
+|---|---|
+| Taxas de amostragem | 2,4 MS/s (recomendada) e 2,0 MS/s |
+| Formatos de amostra | 8 bits sem sinal, 16 bits com sinal, ponto flutuante de 32 bits |
+| Formatos de descida | 0, 4, 5, 11, 16, 17, 18, 19, 20, 21; 24 a pedido |
+| Mode A/C | a pedido, em 2,4 MS/s; não há paridade, portanto espere respostas falsas |
+| Correção de erros | um bit nos DF 11, 17 e 18 (`Fix: 1`), dois com `Fix: 2`; nenhum por padrão |
+| Marca de tempo | contagem de amostras em 12 MHz, contínua; `Discontinuity` marca o primeiro quadro após uma perda |
+| Ganho | o maior, reduzido enquanto o conversor satura (`auto`); o maior; o AGC do sintonizador; fixo |
+
+Os formatos 0, 4, 5, 16, 20, 21 e 24 não têm verificação própria: a paridade contém o endereço da aeronave. São aceitos
+apenas quando esse endereço foi anunciado por uma resposta all-call ou um squitter íntegro no último minuto.
+
+Uma mensagem corrigida precisa de uma segunda prova, porque bits ao acaso parecem uma mensagem com um erro uma vez em
+150 000: a aeronave já é conhecida, ou o bit corrigido era incerto. Duas correções precisam das duas coisas.
+
+Quando duas mensagens se sobrepõem, a claramente mais forte é recebida.
+
+## Sensibilidade
+
+Parcela das mensagens simuladas que foi recebida, com `Fix: 1`, pela potência de pico dos pulsos sobre o ruído na banda
+amostrada (`go test -v -run Sensitivity ./adsb`):
+
+| Sinal/ruído | 2,4 MS/s | 2,0 MS/s |
+|---|---|---|
+| 10 dB | 36 % | |
+| 12 dB | 83 % | 32 % |
+| 15 dB | 99 % | 73 % |
+| 20 dB | 100 % | 99 % |
+
+Em 2,0 MS/s um pulso dura exatamente uma amostra; quando cai entre duas, perde metade do contraste.

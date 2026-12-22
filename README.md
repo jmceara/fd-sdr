@@ -27,6 +27,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
 | `channelizer` | overlap-save filter bank: many narrow channels from one wide capture |
 | `autogain` | smart gain of 8-bit receivers: steps the gain table from the clipping and the noise floor |
+| `adsb` | Mode S / ADS-B receiver at 1090 MHz: IQ samples to frames with a 12 MHz timestamp and a signal level ([page](docs/en/adsb.md)) |
 | `calib` | a receiver's frequency error measured on a carrier of known frequency, and its slow drift |
 | `plotkit` | the spectrum and waterfall of a web interface: scripts, styles, translations, the binary frame, the level settings, the period filter of a page of counters, the shell of a settings page and the look of the page (themes, layouts, density, followed from a host page) ([contract](docs/en/plotkit.md)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filters, resamplers, AGC, a `complex64` FFT, spectrum frames, SSE2/AVX2/NEON kernels |
@@ -68,6 +69,7 @@ receiver imports the other; the host application connects them. Separate program
 | [Getting started](docs/en/getting-started.md) | add the library to a program, first samples |
 | [Drivers and native libraries](docs/en/drivers.md) | installation per system, search order, behaviour of each driver |
 | [Command-line tools](docs/en/tools.md) | `sdrprobe` and `iqrec` |
+| [ADS-B receiver](docs/en/adsb.md) | the 1090 MHz demodulator: how it works, what it finds |
 | [Serving a dongle](docs/en/serve.md) | rtl_tcp and SpyServer servers on a shared dongle |
 | [Plot kit](docs/en/plotkit.md) | spectrum and waterfall for a web interface |
 | [Building and testing](docs/en/building.md) | platforms, tests, benchmarks |

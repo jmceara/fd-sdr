@@ -1,0 +1,58 @@
+# ADS-B receiver
+
+*[Português](../pt/adsb.md)*
+
+Package `adsb` turns the IQ samples of a receiver tuned to 1090 MHz into Mode S frames, each with a 12 MHz timestamp and
+a signal level. It is written from the public standards (ICAO Annex 10 Vol. IV, ICAO Doc 9684, RTCA DO-260B). It stops at
+the frame: the meaning of the messages (positions, callsigns) is for the program that uses it.
+
+## Using it
+
+`Demodulator` is the core: samples in, frames out, no goroutine. `Receiver` runs it behind any `driver.Device`, sets the
+frequency, the rate and the gain, and keeps the clock right when samples are lost.
+
+```go
+dev, err := rtlsdr.Open(rtlsdr.Options{Rate: adsb.Rate24})
+// ...
+rx, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Demod: adsb.Config{Fix: 1}}, func(f *adsb.Frame) {
+	fmt.Printf("%x %.1f dBFS\n", f.Bytes(), f.SignalDBFS())
+})
+err = rx.Run(ctx)
+```
+
+`OpenRecording` replays a file of samples in place of a receiver. `Server` with `AppendBeast`, `AppendAVR` or
+`AppendAVRTime` feeds other programs over TCP.
+
+## What it receives
+
+| | |
+|---|---|
+| Sample rates | 2.4 MS/s (recommended) and 2.0 MS/s |
+| Sample formats | unsigned 8-bit, signed 16-bit, 32-bit float |
+| Downlink formats | 0, 4, 5, 11, 16, 17, 18, 19, 20, 21; 24 on request |
+| Mode A/C | on request, at 2.4 MS/s; there is no parity, so expect false replies |
+| Error correction | one bit in DF 11, 17 and 18 (`Fix: 1`), two with `Fix: 2`; none by default |
+| Timestamp | 12 MHz count of samples, continuous; `Discontinuity` marks the first frame after a loss |
+| Gain | highest, stepped down while the converter overloads (`auto`); highest; the tuner's AGC; fixed |
+
+Formats 0, 4, 5, 16, 20, 21 and 24 carry no check of their own: the parity holds the address of the aircraft. They are
+accepted only when that address was announced by an intact all-call reply or squitter in the last minute.
+
+A corrected message needs a second proof, because random bits look like a message with one error once in 150 000 times:
+the aircraft is already known, or the corrected bit was an uncertain one. Two corrections need both.
+
+When two messages overlap, the clearly stronger one is received.
+
+## Sensitivity
+
+Share of the simulated messages received, `Fix: 1`, by the peak power of the pulses over the noise in the sampled band
+(`go test -v -run Sensitivity ./adsb`):
+
+| Signal to noise | 2.4 MS/s | 2.0 MS/s |
+|---|---|---|
+| 10 dB | 36 % | |
+| 12 dB | 83 % | 32 % |
+| 15 dB | 99 % | 73 % |
+| 20 dB | 100 % | 99 % |
+
+At 2.0 MS/s a pulse is exactly one sample long; when it falls between two of them, half of its contrast is lost.
