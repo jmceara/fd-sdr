@@ -186,3 +186,10 @@ canvas{display:block;width:100%;background:var(--spec-bg)}
 :root[data-density="compact"] .card-b{padding:10px 12px}
 :root[data-density="compact"] .tabs button{padding:6px 10px}
 :root[data-density="compact"] .page-head{margin-bottom:8px}
+
+/* identity.js: the dialog that renames a dongle */
+dialog.modal.idn{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto}
+dialog.idn .idn-b ul{margin:6px 0 0;padding-left:18px}
+dialog.idn .idn-b li{margin:2px 0}
+dialog.idn .idn-b .field{margin-bottom:10px}
+dialog.idn .idn-b dl.kv{margin:0 0 10px}

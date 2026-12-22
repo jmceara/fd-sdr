@@ -31,7 +31,7 @@ O tratador do WebSocket é da aplicação: só ela sabe de onde vêm os quadros.
 Um script ou chave de tradução sua que colida com um do kit é erro.
 
 Ordem de carga: `appstyle.js` (antes do script que inicia a sua página), `plotview.js`, `spectrum.js`,
-`waterfall.js`, o seu script de hospedeiro, ..., `levels.js`, `period.js`, `setshell.js`, depois o Alpine.js.
+`waterfall.js`, o seu script de hospedeiro, ..., `levels.js`, `period.js`, `setshell.js`, `identity.js`, depois o Alpine.js.
 
 ## Contrato do hospedeiro
 
@@ -110,6 +110,24 @@ esconder uma, ou depois de trocar o idioma (uma mudança da `class` do `body` j�
 Os textos são as chaves `sb.*` do kit; usa `AB.t`, `AB.lsGet`, `AB.lsSet`, as variáveis CSS
 `--surface`, `--surface2`, `--border`, `--accent`, `--text`, `--text2`, `--text3`, `--radius`, `--warn`
 e as classes do hospedeiro `.card`, `.card-h`, `.card-b`, `.btn.sm`, `.btn.primary`, `.small`, `.muted`.
+
+## Diálogo de renomear dongle (`identity.js`)
+
+O diálogo do pacote `eeprom` (veja [Renomear um dongle](eeprom.md)): igual em todo aplicativo. O hospedeiro monta o handler HTTP
+do pacote em `devices/identity` e chama `AB.identity.open({index, serial, name})` de um botão; convém deixar o botão desligado
+enquanto `AB.identity.status()` responde `available: false` (falta o `rtl_eeprom`; o próprio diálogo então mostra a dica de
+instalação do sistema e não oferece mais nada). A ordem do diálogo é a ordem das proteções: o servidor prova primeiro que o dongle
+está livre; depois os riscos são ditos claramente e a pessoa digita o serial que o dongle terá; só então o EEPROM é gravado.
+Depois ele pede para reconectar e confere.
+
+| Chamada | O que faz |
+|---|---|
+| `AB.identity.status()` | promessa de `{available, os, hint, pending}` (guardado 20 s) |
+| `AB.identity.open(o)` | o diálogo; promessa de `{renamed, serial}` quando fecha |
+| `AB.identity.validate(form, ctx)`, `nextSerial(taken)`, `busyText(b)` | as regras puras, testadas sem navegador |
+
+O `AB.api` do hospedeiro deve rejeitar com um erro que tenha `code` e `body` (a resposta decodificada); os textos `identity.*`
+vêm com as traduções do kit.
 
 ## Aparência da página (`appstyle.js`)
 

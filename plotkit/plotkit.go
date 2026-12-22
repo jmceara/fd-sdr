@@ -26,7 +26,7 @@ import (
 var embedded embed.FS
 
 // Scripts are the kit's script files, in the order a page loads them.
-var Scripts = []string{"js/appstyle.js", "js/plotview.js", "js/spectrum.js", "js/waterfall.js", "js/levels.js", "js/period.js", "js/setshell.js"}
+var Scripts = []string{"js/appstyle.js", "js/plotview.js", "js/spectrum.js", "js/waterfall.js", "js/levels.js", "js/period.js", "js/setshell.js", "js/identity.js"}
 
 // Locales are the languages the kit is translated into.
 var Locales = []string{"en", "pt", "es"}

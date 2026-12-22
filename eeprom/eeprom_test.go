@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmceara/fd-sdr/device"
+	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/internal/testtmp"
 )
 
@@ -603,4 +605,34 @@ func TestBackupName(t *testing.T) {
 		t.Error("no serial")
 	}
 	_ = os.Remove
+}
+
+func TestUnitsOf(t *testing.T) {
+	entries := []device.Entry{
+		{Key: "rtlsdr:A", Info: driver.Info{Driver: "rtlsdr", Serial: "A", Name: "Realtek X"}, Index: 0, State: device.Detected},
+		{Key: "rtlsdr:B", Info: driver.Info{Driver: "rtlsdr", Serial: "B"}, Index: 1, State: device.Running, Owner: "airband"},
+		{Key: "rtlsdr:C", Info: driver.Info{Driver: "rtlsdr", Serial: "C"}, Index: 2, State: device.Busy, Owner: "dump1090", External: true},
+		{Key: "rtlsdr:D", Info: driver.Info{Driver: "rtlsdr", Serial: "D"}, Index: 3, State: device.Busy},
+		{Key: "rtlsdr:E", Info: driver.Info{Driver: "rtlsdr", Serial: "E"}, Index: 4, State: device.Running, Owner: "airband", Duplicate: true},
+		{Key: "airspy:Z", Info: driver.Info{Driver: "airspy", Serial: "Z"}, Index: 0},
+	}
+	got := UnitsOf(entries, "airband")
+	if len(got) != 5 {
+		t.Fatalf("only RTL-SDR units: %+v", got)
+	}
+	if got[0].Owner != "" || got[0].Ours {
+		t.Errorf("free: %+v", got[0])
+	}
+	if !got[1].Ours || got[1].Owner != "airband" {
+		t.Errorf("our module: %+v", got[1])
+	}
+	if got[2].Ours || !got[2].External {
+		t.Errorf("external program: %+v", got[2])
+	}
+	if got[3].Owner == "" {
+		t.Errorf("busy without an owner is still held: %+v", got[3])
+	}
+	if got[4].Ours {
+		t.Errorf("a duplicate serial is never released by serial: %+v", got[4])
+	}
 }

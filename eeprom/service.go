@@ -533,7 +533,9 @@ func (s *Service) reconcile(serial string) VerifyResult {
 // Reconcile checks the waiting renames against the units now listed and follows those whose dongle has been replugged. A
 // host calls it from the place it lists dongles, so the configuration follows even when nobody presses Verify.
 func (s *Service) Reconcile() []string {
-	s.mu.Lock()
+	if len(s.Pending()) == 0 || !s.mu.TryLock() { // polled: never wait behind a write in progress
+		return nil
+	}
 	defer s.mu.Unlock()
 	var out []string
 	for _, p := range s.Pending() {

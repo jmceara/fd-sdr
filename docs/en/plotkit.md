@@ -31,7 +31,7 @@ The WebSocket handler itself belongs to the application: only it knows where the
 A script or translation key of yours that collides with one of the kit's is an error.
 
 Load order: `appstyle.js` (before the script that starts your page), `plotview.js`, `spectrum.js`, `waterfall.js`, your
-host script, ..., `levels.js`, `period.js`, `setshell.js`, then Alpine.js.
+host script, ..., `levels.js`, `period.js`, `setshell.js`, `identity.js`, then Alpine.js.
 
 ## Host contract
 
@@ -110,6 +110,24 @@ hiding one, or after a language change (a change of the `class` of `body` refres
 Its strings are the kit's `sb.*` keys; it uses `AB.t`, `AB.lsGet`, `AB.lsSet`, the CSS variables
 `--surface`, `--surface2`, `--border`, `--accent`, `--text`, `--text2`, `--text3`, `--radius`, `--warn`
 and the host classes `.card`, `.card-h`, `.card-b`, `.btn.sm`, `.btn.primary`, `.small`, `.muted`.
+
+## Rename-a-dongle dialog (`identity.js`)
+
+The dialog of package `eeprom` (see [Renaming a dongle](eeprom.md)): the same in every application. The host mounts the
+package's HTTP handler under `devices/identity` and calls `AB.identity.open({index, serial, name})` from a button; the button
+is better disabled while `AB.identity.status()` answers `available: false` (`rtl_eeprom` missing; the dialog itself then
+shows the install hint for the system and offers nothing else). The order of the dialog is the order of the safeguards: the
+server proves the dongle is free first; then the risks are said plainly and the person types the serial the dongle will have;
+only then is the EEPROM written. Afterwards it asks for the replug and verifies.
+
+| Call | What it does |
+|---|---|
+| `AB.identity.status()` | promise of `{available, os, hint, pending}` (cached 20 s) |
+| `AB.identity.open(o)` | the dialog; a promise of `{renamed, serial}` when it closes |
+| `AB.identity.validate(form, ctx)`, `nextSerial(taken)`, `busyText(b)` | the pure rules, tested without a browser |
+
+The host's `AB.api` must reject with an error that has `code` and `body` (the decoded answer); `identity.*` strings come with
+the kit's translations.
 
 ## Look of the page (`appstyle.js`)
 
