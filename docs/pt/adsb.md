@@ -23,6 +23,13 @@ err = rx.Run(ctx)
 `OpenRecording` reproduz um arquivo de amostras no lugar de um receptor. `Server` com `AppendBeast`, `AppendAVR` ou
 `AppendAVRTime` alimenta outros programas por TCP.
 
+`ReceiverConfig.Tap` vê cada bloco de amostras antes da demodulação (para um espectro na tela ou um
+gravador). Roda na goroutine de `Run`: precisa voltar na hora e copiar o que for guardar.
+
+`Update` muda o ganho, os controles automáticos, as opções do demodulador, a frequência, a correção, o
+bias-tee e o AGC digital com `Run` rodando; o relógio, os contadores e os endereços ouvidos ficam. Outra taxa
+de amostragem é `ErrRestart`. `Gains` lista os degraus de ganho do dispositivo.
+
 ## O que ele recebe
 
 | | |

@@ -23,6 +23,13 @@ err = rx.Run(ctx)
 `OpenRecording` replays a file of samples in place of a receiver. `Server` with `AppendBeast`, `AppendAVR` or
 `AppendAVRTime` feeds other programs over TCP.
 
+`ReceiverConfig.Tap` sees every block of samples before it is demodulated (for a spectrum display or a
+recorder). It runs on the goroutine of `Run`: it must return at once and copy what it keeps.
+
+`Update` changes the gain, its automatic controls, the demodulator options, the frequency, the correction,
+the bias-tee and the digital AGC while `Run` goes on; the clock, the counters and the addresses heard are kept.
+Another sample rate is `ErrRestart`. `Gains` lists the gain steps of the device.
+
 ## What it receives
 
 | | |

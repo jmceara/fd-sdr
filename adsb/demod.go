@@ -165,6 +165,15 @@ func NewDemodulator(cfg Config, emit func(*Frame)) (*Demodulator, error) {
 	return d, nil
 }
 
+// takeOver goes on from another demodulator of the same stream: its clock, its
+// counters, the noise it measured and the addresses it heard.
+func (d *Demodulator) takeOver(old *Demodulator) {
+	d.clk.tick, d.stats = old.clk.tick, old.stats
+	d.front.noise = old.front.noise
+	d.check.known = old.check.known
+	d.cut = old.cut
+}
+
 // Stats returns the counters.
 func (d *Demodulator) Stats() Stats {
 	s := d.stats

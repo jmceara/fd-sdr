@@ -874,7 +874,9 @@
       b.textContent = fmtMHz(hz) + " MHz";
       tip.appendChild(b);
       tip.appendChild(d.createTextNode(" · " + lvText));
-      if (!pinned && !touchOnly()) {
+      // the hint only when the host has something to offer there
+      var h = AB.plotHost;
+      if (!pinned && !touchOnly() && (!h || !h.menu || (h.menu({ hz: hz, dev: S.dev, marker: null }) || []).length)) {
         tip.appendChild(d.createElement("br"));
         tip.appendChild(d.createTextNode(AB.t("spec.tip_click")));
       }

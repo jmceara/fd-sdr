@@ -408,3 +408,94 @@ func TestReceiver_DropsInsteadOfBlockingTheDevice(t *testing.T) {
 		t.Errorf("%d dropped", st.Dropped)
 	}
 }
+
+func TestReceiver_TapSeesEveryBlock(t *testing.T) {
+	sig, _ := adsbtest.Traffic{Rate: adsb.Rate24, Seconds: 0.2, PerSec: 100, Aircraft: 3, Noise: 0.01, SNR: [2]float64{25, 32}, Seed: 5}.Build()
+	data := sig.Render()
+	path := filepath.Join(testtmp.Dir(t), "tap.bin")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dev, err := adsb.OpenRecording(path, adsb.Rate24, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	seen := 0
+	rx, err := adsb.NewReceiver(dev, adsb.ReceiverConfig{Lossless: true,
+		Tap: func(b *driver.Block) { seen += len(b.Samples) }}, func(*adsb.Frame) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rx.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if seen != len(data) {
+		t.Errorf("the tap saw %d bytes of %d", seen, len(data))
+	}
+}
+
+func TestReceiver_UpdatesWhileRunning(t *testing.T) {
+	sig, _ := adsbtest.Traffic{Rate: adsb.Rate24, Seconds: 0.5, PerSec: 200, Aircraft: 5, Noise: 0.01, SNR: [2]float64{25, 32}, Seed: 7}.Build()
+	path := filepath.Join(testtmp.Dir(t), "update.bin")
+	if err := os.WriteFile(path, sig.Render(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dev, err := adsb.OpenRecording(path, adsb.Rate24, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	var last uint64
+	var backwards bool
+	heard := make(chan struct{}, 1)
+	cfg := adsb.ReceiverConfig{Demod: adsb.Config{Fix: 1}}
+	rx, err := adsb.NewReceiver(dev, cfg, func(f *adsb.Frame) {
+		backwards = backwards || f.Tick < last
+		last = f.Tick
+		select {
+		case heard <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ran := make(chan error, 1)
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() { ran <- rx.Run(run) }()
+	<-heard
+	before := rx.Stats()
+	cfg.Demod.Fix = 2
+	if err := rx.Update(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	bad := cfg
+	bad.Demod.Fix = 7
+	if err := rx.Update(ctx, bad); err == nil {
+		t.Error("a wrong setting was taken")
+	}
+	bad = cfg
+	bad.Demod.Rate = adsb.Rate20
+	if err := rx.Update(ctx, bad); !errors.Is(err, adsb.ErrRestart) {
+		t.Errorf("another rate: %v", err)
+	}
+	<-heard
+	<-heard
+	stop()
+	if err := <-ran; err != nil {
+		t.Fatal(err)
+	}
+	if after := rx.Stats(); after.Accepted < before.Accepted || after.Samples < before.Samples {
+		t.Errorf("the counters started again: %d/%d after %d/%d", after.Accepted, after.Samples, before.Accepted, before.Samples)
+	}
+	if backwards {
+		t.Error("a timestamp went back")
+	}
+	if err := rx.Update(ctx, cfg); !errors.Is(err, adsb.ErrNotRunning) {
+		t.Errorf("after Run: %v", err)
+	}
+}

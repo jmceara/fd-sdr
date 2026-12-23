@@ -66,6 +66,10 @@ type ReceiverConfig struct {
 	// Lossless makes the device wait for the demodulator instead of dropping
 	// blocks. For files; a real receiver cannot wait.
 	Lossless bool
+	// Tap, if set, sees every block of samples before it is demodulated (a
+	// spectrum display, a recorder). It runs on the goroutine of Run: it must
+	// return at once and copy what it keeps, the block is reused after it.
+	Tap func(*driver.Block)
 }
 
 // DefaultAdaptive is the range control alone, with all its defaults.
@@ -110,9 +114,24 @@ type Receiver struct {
 	stream time.Duration
 	judged time.Duration // stream time of the last look at the levels
 
+	gains   []float64 // the gain steps of the device
+	updates chan update
+
 	mu    sync.Mutex
 	stats ReceiverStats
 }
+
+type update struct {
+	cfg   ReceiverConfig
+	reply chan error
+}
+
+// ErrRestart is returned by Update for a setting that only a new Receiver can
+// take: the sample rate, or a lossless replay.
+var ErrRestart = errors.New("adsb: this setting needs a new receiver")
+
+// ErrNotRunning is returned by Update when Run is not there to apply it.
+var ErrNotRunning = errors.New("adsb: the receiver is not running")
 
 // NewReceiver tunes dev to 1090 MHz and applies the settings. The device stays
 // the caller's to close. emit runs on the goroutine of Run.
@@ -131,7 +150,8 @@ func NewReceiver(dev driver.Device, cfg ReceiverConfig, emit func(*Frame)) (*Rec
 	if cfg.Frequency == 0 {
 		cfg.Frequency = FrequencyHz
 	}
-	r := &Receiver{dev: dev, cfg: cfg, emit: emit, in: make(chan *driver.Block, queueBlocks), quit: make(chan struct{})}
+	r := &Receiver{dev: dev, cfg: cfg, emit: emit, in: make(chan *driver.Block, queueBlocks), quit: make(chan struct{}),
+		gains: slices.Sorted(slices.Values(caps.GainsDB)), updates: make(chan update)}
 	r.stats.Rate = rate
 	if err := dev.SetSampleRate(rate); err != nil {
 		return nil, fmt.Errorf("adsb: sample rate %d: %w", rate, err)
@@ -184,7 +204,12 @@ func chooseRate(caps driver.Capabilities, want int) (int, error) {
 
 func (r *Receiver) setGain(caps driver.Capabilities) error {
 	g := r.cfg.Gain
-	r.stats.GainDB = math.NaN()
+	gain := math.NaN()
+	defer func() {
+		r.mu.Lock()
+		r.stats.GainDB = gain
+		r.mu.Unlock()
+	}()
 	if (g.Mode == GainAuto || g.Mode == GainMax) && len(caps.GainsDB) == 0 {
 		g.Mode = GainAGC // no table to choose from
 	}
@@ -202,8 +227,108 @@ func (r *Receiver) setGain(caps driver.Capabilities) error {
 			r.auto = c
 		}
 	}
-	r.stats.GainDB = g.DB
+	gain = g.DB
 	return r.dev.SetGain(driver.GainSpec{Mode: driver.GainDB, DB: g.DB})
+}
+
+// Gains lists the gain steps of the device in dB, ascending; nil when it has no
+// table.
+func (r *Receiver) Gains() []float64 { return slices.Clone(r.gains) }
+
+// Update changes the settings of a running receiver: gain and its automatic
+// controls, demodulator options, frequency, correction, bias-tee, digital AGC.
+// The stream, the clock of the timestamps, the counters and the addresses heard
+// are kept. Lossless and Tap are not changed; a Demod.Rate of 0 keeps the
+// current one, another rate is ErrRestart. It waits until Run applied it. A
+// setting the device refuses is returned as an error, and those before it in the
+// order gain, frequency, correction, bias-tee stay applied.
+func (r *Receiver) Update(ctx context.Context, cfg ReceiverConfig) error {
+	u := update{cfg: cfg, reply: make(chan error, 1)}
+	select {
+	case r.updates <- u:
+	case <-r.quit:
+		return ErrNotRunning
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return <-u.reply
+}
+
+// apply runs on the goroutine of Run.
+func (r *Receiver) apply(cfg ReceiverConfig) error {
+	old := r.cfg
+	if cfg.Demod.Rate == 0 {
+		cfg.Demod.Rate = old.Demod.Rate
+	}
+	if cfg.Demod.Rate != old.Demod.Rate || cfg.Lossless != old.Lossless {
+		return ErrRestart
+	}
+	cfg.Demod.Format = old.Demod.Format // the stream's
+	cfg.Tap = old.Tap
+	if err := cfg.Check(); err != nil {
+		return err
+	}
+	cfg.Adaptive, _ = cfg.Adaptive.withDefaults()
+	if cfg.Frequency == 0 {
+		cfg.Frequency = FrequencyHz
+	}
+	if cfg.Gain != old.Gain || cfg.Adaptive != old.Adaptive {
+		r.cfg.Gain, r.cfg.Adaptive = cfg.Gain, cfg.Adaptive
+		previous := r.auto
+		r.auto = nil
+		if err := r.setGain(r.dev.Capabilities()); err != nil {
+			r.cfg.Gain, r.cfg.Adaptive, r.auto = old.Gain, old.Adaptive, previous
+			return fmt.Errorf("adsb: gain: %w", err)
+		}
+		if r.auto != nil {
+			r.auto.startAt(r.stream)
+		}
+		if r.demod != nil {
+			r.demod.front.meter = nil
+			if r.auto != nil {
+				r.demod.front.meter = newMeter(r.cfg.Adaptive, r.demod.clk.perSample)
+			}
+		}
+	}
+	if cfg.Demod != old.Demod && r.demod != nil {
+		r.demod.Flush()
+		d, err := NewDemodulator(cfg.Demod, r.emit)
+		if err != nil {
+			return err
+		}
+		d.takeOver(r.demod)
+		r.demod = d
+	}
+	r.cfg.Demod = cfg.Demod
+	if cfg.Frequency != old.Frequency {
+		if err := r.dev.SetCenter(cfg.Frequency); err != nil {
+			return fmt.Errorf("adsb: tune to %.3f MHz: %w", float64(cfg.Frequency)/1e6, err)
+		}
+		r.cfg.Frequency = cfg.Frequency
+	}
+	if cfg.PPM != old.PPM {
+		if err := r.dev.SetPPM(cfg.PPM); err != nil {
+			return fmt.Errorf("adsb: frequency correction: %w", err)
+		}
+		r.cfg.PPM = cfg.PPM
+	}
+	if cfg.BiasTee != old.BiasTee {
+		if err := r.dev.SetBiasTee(cfg.BiasTee); err != nil {
+			return fmt.Errorf("adsb: bias-tee: %w", err)
+		}
+		r.cfg.BiasTee = cfg.BiasTee
+	}
+	if cfg.DigitalAGC != old.DigitalAGC {
+		agc, ok := r.dev.(interface{ SetRTLAGC(on bool) error })
+		if !ok {
+			return errors.New("adsb: this receiver has no digital AGC")
+		}
+		if err := agc.SetRTLAGC(cfg.DigitalAGC); err != nil {
+			return fmt.Errorf("adsb: digital AGC: %w", err)
+		}
+		r.cfg.DigitalAGC = cfg.DigitalAGC
+	}
+	return nil
 }
 
 // Stats returns a snapshot, at most one block old.
@@ -252,6 +377,8 @@ func (r *Receiver) Run(ctx context.Context) error {
 			if err := r.block(b); err != nil {
 				return err
 			}
+		case u := <-r.updates:
+			u.reply <- r.apply(u.cfg)
 		case <-ctx.Done():
 			r.drain(false)
 			return nil
@@ -290,6 +417,9 @@ func (r *Receiver) drain(decode bool) error {
 
 func (r *Receiver) block(b *driver.Block) error {
 	defer b.Release()
+	if r.cfg.Tap != nil {
+		r.cfg.Tap(b)
+	}
 	if r.demod == nil {
 		cfg := r.cfg.Demod
 		cfg.Format, cfg.Rate = b.Format, b.Rate

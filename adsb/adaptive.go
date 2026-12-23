@@ -135,6 +135,12 @@ func newSteering(cfg Adaptive, gains []float64) *steering {
 
 func (s *steering) gain() float64 { return s.table[s.idx] }
 
+// startAt moves the waits of a control created at stream time t.
+func (s *steering) startAt(t time.Duration) {
+	s.settleAt += t
+	s.climbAt += t
+}
+
 // active: there is something to decide.
 func (s *steering) active() bool { return (s.cfg.Range || s.cfg.Burst) && len(s.table) > 1 }
 
