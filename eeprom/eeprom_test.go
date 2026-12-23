@@ -615,10 +615,12 @@ func TestUnitsOf(t *testing.T) {
 		{Key: "rtlsdr:D", Info: driver.Info{Driver: "rtlsdr", Serial: "D"}, Index: 3, State: device.Busy},
 		{Key: "rtlsdr:E", Info: driver.Info{Driver: "rtlsdr", Serial: "E"}, Index: 4, State: device.Running, Owner: "airband", Duplicate: true},
 		{Key: "airspy:Z", Info: driver.Info{Driver: "airspy", Serial: "Z"}, Index: 0},
+		// unplugged: after a rename the old serial once counted as a second dongle
+		{Key: "rtlsdr:F", Info: driver.Info{Driver: "rtlsdr", Serial: "F"}, Index: 0, State: device.Lost},
 	}
 	got := UnitsOf(entries, "airband")
 	if len(got) != 5 {
-		t.Fatalf("only RTL-SDR units: %+v", got)
+		t.Fatalf("only plugged-in RTL-SDR units: %+v", got)
 	}
 	if got[0].Owner != "" || got[0].Ours {
 		t.Errorf("free: %+v", got[0])

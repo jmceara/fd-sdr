@@ -142,7 +142,7 @@
   "identity.done": "Gravado e relido.",
   "identity.done_text": "O dongle tinha o serial {old} e mostrará {serial} depois de desconectado e conectado de novo.",
   "identity.done_backup": "Cópia da memória antes da mudança:",
-  "identity.done_restore": "Para voltar atrás, execute:",
+  "identity.done_restore": "Para voltar atrás (o número depois de -d é a posição que o dongle tinha; ela pode mudar quando se conecta um dongle, então confira antes com rtl_eeprom -d se essa posição ainda mostra o serial acima):",
   "identity.verify": "Reconectei: conferir agora",
   "identity.verified": "O dongle agora mostra {serial}.",
   "identity.verified_dup": "O serial novo aparece, mas outro dongle ainda tem o antigo: confira qual dongle cada configuração nomeia.",

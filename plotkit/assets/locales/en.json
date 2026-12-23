@@ -142,7 +142,7 @@
   "identity.done": "Written and read back.",
   "identity.done_text": "The dongle had serial {old} and will show {serial} after it is unplugged and plugged in again.",
   "identity.done_backup": "Copy of the memory before the change:",
-  "identity.done_restore": "To put it back, run:",
+  "identity.done_restore": "To put it back (the number after -d is the position the dongle had; it can change when dongles are plugged in, so look first with rtl_eeprom -d that this position still shows the serial above):",
   "identity.verify": "I replugged it: check now",
   "identity.verified": "The dongle now shows {serial}.",
   "identity.verified_dup": "The new serial shows, but another dongle still has the old one: check which one each setting names.",
