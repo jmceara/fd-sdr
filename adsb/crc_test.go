@@ -59,6 +59,22 @@ func TestParity_AgreesWithLongDivision(t *testing.T) {
 	}
 }
 
+func TestRemainders_AreThoseOfBothLengths(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for range 1000 {
+		var d [longBits / 8]byte
+		for i := range d {
+			d[i] = byte(rng.Uint32())
+		}
+		if short, long := remainders(&d, longBits); short != Remainder(d[:shortBits/8]) || long != Remainder(d[:]) {
+			t.Fatalf("%x: %06x and %06x, want %06x and %06x", d, short, long, Remainder(d[:shortBits/8]), Remainder(d[:]))
+		}
+		if short, long := remainders(&d, shortBits); short != Remainder(d[:shortBits/8]) || long != 0 {
+			t.Fatalf("%x: %06x and %06x of a short message", d, short, long)
+		}
+	}
+}
+
 func TestSyndromes_FindEveryErrorOnce(t *testing.T) {
 	m := fromHex(t, "8D4840D6202CC371C32CE0576098")
 	flip := func(d []byte, i int) { d[i/8] ^= 0x80 >> (i % 8) }

@@ -17,3 +17,7 @@ func decidePPM24(dst []byte, raw []int16, level *[8]int16, phase int) int32 {
 func refinePPM24(dst, was []byte, raw []int16, lv *LevelsPPM24, phase int) int32 {
 	return RefinePPM24Generic(dst, was, raw, lv, phase)
 }
+
+func fitPreamble24(dst *Fit24, m []uint16, norm *[8]int32) { FitPreamble24Generic(dst, m, norm) }
+
+func energy(m []uint16) uint64 { return EnergyGeneric(m) }

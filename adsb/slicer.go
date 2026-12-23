@@ -31,6 +31,7 @@ type bitWeights struct {
 	// neighbours add through the shared samples: before when the previous bit
 	// is 0 (its pulse ends where this bit starts), after when the next is 1.
 	mid, half, before, after float32
+	mean                     float32 // the level when the neighbours are unknown: half of what each could add
 }
 
 // overlap is the common length of [a0, a1) and [b0, b1).
@@ -53,7 +54,8 @@ func buildWeights(perSample int) []bitWeights {
 		}
 		out[p] = bitWeights{w0: int16(w[0]), w1: int16(w[1]), w2: int16(w[2]), w3: int16(w[3]),
 			adv: (p + bitTicks) / perSample, next: (p + bitTicks) % perSample,
-			mid: float32(one+zero) / 2, half: float32(one-zero) / 2, before: float32(before), after: float32(after)}
+			mid: float32(one+zero) / 2, half: float32(one-zero) / 2, before: float32(before), after: float32(after),
+			mean: float32(one+zero)/2 + float32(before+after)/2}
 	}
 	return out
 }
@@ -65,6 +67,8 @@ type slice struct {
 	n       int             // bits read
 	phase   int             // of bit 0
 	unit    float32         // A/T, the amplitude in the scale of the decision values
+	mean    [8]int16        // decision level by phase when the neighbours are unknown (2.4 MS/s)
+	halves  float32         // Σ half over the phases, which the bits take in turns
 	data    [longBits / 8]byte
 	margin  [2]int32 // the distances of the decision values from their level, by half
 }
@@ -78,6 +82,16 @@ func (s *slice) levels() (l simd.LevelsPPM24) {
 		l.Mid[p], l.Before[p], l.After[p] = toLevel(w.mid*s.unit), toLevel(w.before*s.unit), toLevel(w.after*s.unit)
 	}
 	return l
+}
+
+// setUnit tells the amplitude read decides with.
+func (s *slice) setUnit(unit float32) {
+	s.unit = unit
+	if len(s.weights) == 5 {
+		for p := range s.weights[:5] {
+			s.mean[p] = toLevel(s.weights[p].mean * unit)
+		}
+	}
 }
 
 // toLevel cuts the fraction off; no real amplitude reaches the limits.
@@ -96,12 +110,7 @@ func (s *slice) read(m []uint16, start, k int) {
 	s.n = (k + 1) * shortBits
 	if per == 5 {
 		simd.SlicePPM24(raw, m[t/5:], t%5)
-		var level [8]int16
-		for p := range s.weights {
-			w := &s.weights[p]
-			level[p] = toLevel((w.mid + (w.before+w.after)/2) * s.unit)
-		}
-		s.margin[k] = simd.DecidePPM24(dst, raw, &level, t%5)
+		s.margin[k] = simd.DecidePPM24(dst, raw, &s.mean, t%5)
 		return
 	}
 	at, p := t/per, t%per
@@ -110,7 +119,7 @@ func (s *slice) read(m []uint16, start, k int) {
 		w := &s.weights[p]
 		x := (*[4]uint16)(m[at : at+4])
 		raw[i] = w.w0*int16(x[0]) + w.w1*int16(x[1]) + w.w2*int16(x[2]) + w.w3*int16(x[3])
-		e := float32(raw[i]) - (w.mid+(w.before+w.after)/2)*s.unit
+		e := float32(raw[i]) - w.mean*s.unit
 		dst[i/8] <<= 1
 		if e > 0 {
 			dst[i/8] |= 1
@@ -125,11 +134,9 @@ func (s *slice) read(m []uint16, start, k int) {
 // clarity is the mean distance of the first n bits from their decision level,
 // 1 for a clean message of the amplitude its preamble announced.
 func (s *slice) clarity(n int) float32 {
-	var half float32 // the mean over the phases the bits take, in turns
-	p := s.phase
-	for range s.weights {
-		half += s.weights[p].half
-		p = s.weights[p].next
+	half := s.halves
+	if len(s.weights) != 5 { // all bits have the same phase
+		half = float32(len(s.weights)) * s.weights[s.phase].half
 	}
 	sum := s.margin[0]
 	if n > shortBits {

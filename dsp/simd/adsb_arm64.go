@@ -28,6 +28,32 @@ func decidePPM24NEON(dst *byte, raw *int16, n int, level *[8]int16, phase int) i
 //go:noescape
 func refinePPM24NEON(dst, was *byte, raw *int16, n int, lv *LevelsPPM24, phase int) int32
 
+// fitPreamble24NEON reads FitSpan magnitudes.
+//
+//go:noescape
+func fitPreamble24NEON(dst *Fit24, m *uint16, norm *[8]int32)
+
+// energyNEON sums the squares of n ≥ 8 magnitudes, a multiple of 8.
+//
+//go:noescape
+func energyNEON(m *uint16, n int) uint64
+
+func fitPreamble24(dst *Fit24, m []uint16, norm *[8]int32) {
+	if level == levelGeneric {
+		FitPreamble24Generic(dst, m, norm)
+		return
+	}
+	fitPreamble24NEON(dst, &m[0], norm)
+}
+
+func energy(m []uint16) uint64 {
+	n := len(m) &^ 7
+	if level == levelGeneric || n == 0 {
+		return EnergyGeneric(m)
+	}
+	return energyNEON(&m[0], n) + EnergyGeneric(m[n:])
+}
+
 func magnitudeCU8(dst []uint16, src []byte, dcI, dcQ uint16) uint64 {
 	n := len(dst)
 	src = src[:2*n]

@@ -8,6 +8,7 @@ import (
 	"math/bits"
 
 	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/dsp/simd"
 )
 
 // FrequencyHz is the reply frequency of every transponder (ICAO Annex 10
@@ -88,7 +89,7 @@ const (
 	minAmplitude = 1.4 // of the pulses over the noise mean
 	maxSilence   = 0.9 // mean level of the silences over the pulses
 	minPulse     = 0.4 // weakest pulse over the mean
-	minShare     = 0.7 // of the best start tick, for another to be tried
+	minShare     = 0.8 // of the best start tick, for another to be tried
 	stronger     = 1.1 // amplitude over the message being received: 0.8 dB
 	minClarity   = 0.5 // clarity of the first 56 bits
 	maxClarity   = 2.1 // above it the preamble was not of this message
@@ -157,6 +158,9 @@ func NewDemodulator(cfg Config, emit func(*Frame)) (*Demodulator, error) {
 	d.front.init(cfg.Format, !cfg.NoDCRemoval)
 	d.front.per = uint64(per)
 	d.s.weights = d.weights
+	for _, w := range d.weights {
+		d.s.halves += w.half
+	}
 	d.sensitivity = float32(math.Pow(10, -cfg.Sensitivity/20))
 	return d, nil
 }
@@ -294,14 +298,13 @@ func (d *Demodulator) search() {
 func (d *Demodulator) candidate(base uint64, j, run int) {
 	per := d.clk.perSample
 	score := &d.score
-	best := d.pre.fit(score, d.m, j, run)
-	top := score[best]
-	at, phase := j+best/per, best%per
+	i, phase, top := d.pre.fit(score, d.m, j, run)
 	amp := d.pre.amplitude(top, phase)
 	if amp < minAmplitude*d.front.noise.mean*d.sensitivity ||
-		float32(d.pre.silence(d.m, at)) > 8*maxSilence*amp || d.pre.weakest(d.m, at, phase) < minPulse*amp {
+		float32(score.silence(i)) > 8*maxSilence*amp || d.pre.weakest(d.m, j+i, phase) < minPulse*amp {
 		return
 	}
+	best := i*per + phase
 	start := base + uint64(j*per)
 	// Inside a message that was just accepted, only a clearly stronger one can
 	// be read; its own pulses look like preambles too.
@@ -311,9 +314,9 @@ func (d *Demodulator) candidate(base uint64, j, run int) {
 	d.stats.Preambles++
 	d.badAt = -1
 	worst := hopeless
-	for try := 0; try < d.cfg.MaxTries && float32(score[best]) > minShare*float32(top); try++ {
+	for try, now := 0, top; try < d.cfg.MaxTries && float32(now) > minShare*float32(top); try++ {
 		f := &d.frame
-		v := d.decode(f, start+uint64(best), j*per+best, d.pre.amplitude(score[best], best%per))
+		v := d.decode(f, start+uint64(best), j*per+best, d.pre.amplitude(now, phase))
 		if v == accepted {
 			d.deliver(f, amp)
 			return
@@ -325,12 +328,9 @@ func (d *Demodulator) candidate(base uint64, j, run int) {
 		if worst = max(worst, v); v == hopeless {
 			break // the other ticks are no better
 		}
-		score[best] = 0
-		for t := range run * per {
-			if score[t] > score[best] {
-				best = t
-			}
-		}
+		*score.at(i, phase) = 0
+		i, phase, now = score.best(run, per)
+		best = i*per + phase
 	}
 	switch worst {
 	case badParity:
@@ -371,7 +371,7 @@ func (d *Demodulator) decode(f *Frame, now uint64, at int, amp float32) verdict 
 	per := d.clk.perSample
 	s := &d.s
 	data := at + preambleTicks
-	s.unit = amp / float32(per)
+	s.setUnit(amp / float32(per))
 	s.read(d.m, data, 0)
 	clear := s.clarity(shortBits)
 	if clear < minClarity || clear > maxClarity {
@@ -382,6 +382,9 @@ func (d *Demodulator) decode(f *Frame, now uint64, at int, amp float32) verdict 
 	}
 	f.Data = s.data
 	v := d.check.check(f, s, now)
+	if v == badFormat && !nearSquitter(s.data[0]) {
+		return v // no repair makes a message of it, and a second look hardly ever
+	}
 	if v != accepted {
 		// Take the amplitude from the bits, then their mutual interference
 		// out of the decisions.
@@ -412,15 +415,28 @@ func (d *Demodulator) mayBeLong(first byte) bool {
 	return bits.OnesCount8(df^DFSquitter) == 1 || bits.OnesCount8(df^DFNonTransponder) == 1
 }
 
+// nearSquitter reports whether the format field is that of a squitter but for at
+// most one bit.
+func nearSquitter(first byte) bool {
+	return squitterFormats>>(first>>3)&1 != 0
+}
+
+// squitterFormats has the bits of the formats nearSquitter accepts.
+var squitterFormats = func() (set uint32) {
+	for _, df := range []int{DFAllCall, DFSquitter, DFNonTransponder} {
+		set |= 1 << df
+		for b := range 5 {
+			set |= 1 << (df ^ 1<<b)
+		}
+	}
+	return set
+}()
+
 // power is the mean power of n bits from tick data, full scale = 1.
 func (d *Demodulator) power(data, n int) float64 {
 	per := d.clk.perSample
 	x := d.m[data/per : (data+n*bitTicks)/per]
-	var sum uint64
-	for _, v := range x {
-		sum += uint64(v) * uint64(v)
-	}
-	return float64(sum) / float64(len(x)) / (fullScale * fullScale)
+	return float64(simd.Energy(x)) / float64(len(x)) / (fullScale * fullScale)
 }
 
 // deliver counts the frame and hands it out unless it is a second detection

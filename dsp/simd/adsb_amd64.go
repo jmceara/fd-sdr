@@ -87,3 +87,7 @@ func refinePPM24(dst, was []byte, raw []int16, lv *LevelsPPM24, phase int) int32
 	inTurn(&turn[2], &lv.After)
 	return refinePPM24SSE2(&dst[0], &was[0], &raw[0], len(dst), &turn, phase)
 }
+
+func fitPreamble24(dst *Fit24, m []uint16, norm *[8]int32) { FitPreamble24Generic(dst, m, norm) }
+
+func energy(m []uint16) uint64 { return EnergyGeneric(m) }

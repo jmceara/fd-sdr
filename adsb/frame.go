@@ -16,6 +16,7 @@ const (
 	DFCommBIdentity   = 21 // Comm-B, identity reply
 	DFCommD           = 24 // Comm-D, extended length message (24…31: two-bit format field)
 	DFModeAC          = -1 // a Mode A/C reply, not Mode S
+	noFormat          = -2 // none that can be checked
 	interrogatorCodes = 80 // II 0-15 and SI 1-63 as they appear in the parity (§3.1.2.5.2.1.2)
 )
 
@@ -129,16 +130,22 @@ func announced(d []byte) uint32 { return uint32(d[1])<<16 | uint32(d[2])<<8 | ui
 func (c *checker) check(f *Frame, s *slice, now uint64) verdict {
 	df := formatOf(f.Data[0])
 	n := bitsOf(df)
-	msg := f.Data[:n/8]
+	short, long := remainders(&f.Data, s.n)
+	rem := short
+	if n == longBits {
+		rem = long
+	}
 	take := func(addr uint32, fixed uint8) verdict {
 		f.DF, f.Len, f.Addr, f.Fixed, f.Interrogator = df, n/8, addr, fixed, 0
 		return accepted
 	}
 	res := badFormat
+	if n > s.n { // a second look made a long format of what was read as a short one
+		df = noFormat
+	}
 	switch df {
 	case DFAllCall:
-		rem := Remainder(msg)
-		addr := announced(msg)
+		addr := announced(f.Data[:])
 		if rem == 0 {
 			c.known.add(addr, now)
 			return take(addr, 0)
@@ -150,8 +157,8 @@ func (c *checker) check(f *Frame, s *slice, now uint64) verdict {
 		}
 		res = badParity
 	case DFSquitter, DFNonTransponder, DFMilitary:
-		if Remainder(msg) == 0 {
-			addr := announced(msg)
+		if rem == 0 {
+			addr := announced(f.Data[:])
 			// Only a transponder answers interrogations with this address; the
 			// address of a DF18 may be anonymous (DO-260B §2.2.3.2.1.2).
 			if df == DFSquitter {
@@ -166,30 +173,33 @@ func (c *checker) check(f *Frame, s *slice, now uint64) verdict {
 		}
 		// The parity carries the address (§3.1.2.3.3.2.1): right when it is an
 		// aircraft heard lately. There is no redundancy left to correct errors.
-		if addr := Remainder(msg); c.known.known(addr, now) {
-			return take(addr, 0)
+		if c.known.known(rem, now) {
+			return take(rem, 0)
 		}
 		res = unknownAddress
 	}
-	if c.fix > 0 && c.repair(f, s, now) {
+	if c.fix > 0 && c.repair(f, s, now, short, long) {
 		return accepted
 	}
 	return res
 }
 
 // repair corrects the one or two errors that make the message an intact
-// squitter (DF11, DF17 or DF18). The flipped bit may be in the format field,
-// so both lengths are possible.
-func (c *checker) repair(f *Frame, s *slice, now uint64) bool {
+// squitter (DF11, DF17 or DF18); short and long are its remainders at both
+// lengths. The flipped bit may be in the format field, so both lengths are
+// possible.
+func (c *checker) repair(f *Frame, s *slice, now uint64, short, long uint32) bool {
 	for _, n := range [2]int{longBits, shortBits} {
 		if s.n < n {
 			continue
 		}
-		msg := f.Data[:n/8]
-		if bitsOf(formatOf(msg[0])) != n && !c.fixDF {
+		if bitsOf(formatOf(f.Data[0])) != n && !c.fixDF {
 			continue
 		}
-		rem := Remainder(msg)
+		rem := short
+		if n == longBits {
+			rem = long
+		}
 		if a, _, ok := c.single.find(rem, n); ok {
 			if c.accept(f, s, now, n, a, -1) {
 				return true

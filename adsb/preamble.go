@@ -26,8 +26,8 @@ type preamble struct {
 	// taps[p] are the pulses of a preamble that starts p ticks into a sample.
 	taps [6][4]tap
 	// norm[p]/normOne makes Σ (ticks·magnitude) comparable between phases, and
-	// gain[p] turns the sum itself into the pulse amplitude.
-	norm [6]int32
+	// gain[p] turns such a score into the pulse amplitude.
+	norm [8]int32
 	gain [6]float32
 }
 
@@ -46,7 +46,7 @@ func newPreamble(perSample int) preamble {
 		// A sample with o ticks of a pulse of amplitude A holds A·o/T, so the
 		// matched filter Σ o·m gives A·Σo²/T.
 		pr.norm[p] = int32(math.Round(normOne / math.Sqrt(float64(squares))))
-		pr.gain[p] = float32(perSample) / float32(squares)
+		pr.gain[p] = float32(perSample) / float32(squares) / float32(pr.norm[p])
 	}
 	return pr
 }
@@ -84,83 +84,85 @@ func gate20(dst []byte, m []uint16, rise uint16) {
 	}
 }
 
-// silence is the sum of eight samples between and after the pulses of a
-// preamble starting inside sample j.
-func (pr *preamble) silence(m []uint16, j int) int32 {
-	x := (*[gateSpan]uint16)(m[j : j+gateSpan])
-	if pr.perSample == 5 {
-		return int32(x[5]) + int32(x[6]) + int32(x[7]) + int32(x[14]) + int32(x[15]) + int32(x[16]) + int32(x[17]) + int32(x[18])
-	}
-	return int32(x[4]) + int32(x[5]) + int32(x[6]) + int32(x[11]) + int32(x[12]) + int32(x[13]) + int32(x[14]) + int32(x[15])
-}
-
 // maxRun is how many consecutive positions of one preamble are looked at.
 const maxRun = 6
 
 // starts holds how well a preamble that starts at each tick of a run explains
 // the samples: the normalised matched filter of its four pulses over the
 // silence. The right start has the highest.
-type starts [maxRun * 6]int32
+type starts [(maxRun + 3) / 4]struct {
+	simd.Fit24
+	sixth [4]int32 // the scores of phase 5, which only 2.0 MS/s has
+}
 
-// fit fills the scores of the run positions from j and returns the best tick.
-func (pr *preamble) fit(score *starts, m []uint16, j, run int) (best int) {
-	if pr.perSample != 5 {
-		return pr.fit20(score, m, j, run)
+// at is the score of the start at phase p of position i of the run.
+func (s *starts) at(i, p int) *int32 {
+	b := &s[i>>2&1]
+	if p >= len(b.Score) {
+		return &b.sixth[i&3]
 	}
-	top := int32(math.MinInt32)
-	n0, n1, n2, n3, n4 := pr.norm[0], pr.norm[1], pr.norm[2], pr.norm[3], pr.norm[4]
-	for i := range min(run, maxRun) {
-		x := (*[gateSpan]uint16)(m[j+i : j+i+gateSpan])
-		x0, x1, x2, x3, x4 := int32(x[0]), int32(x[1]), int32(x[2]), int32(x[3]), int32(x[4])
-		x8, x9, x10, x11, x12 := int32(x[8]), int32(x[9]), int32(x[10]), int32(x[11]), int32(x[12])
-		quiet := int32(x[5]) + int32(x[6]) + int32(x[7]) + int32(x[14]) + int32(x[15]) + int32(x[16]) + int32(x[17]) + int32(x[18])
-		// Σ taps at phase 0, less 24 ticks of silence. One tick later every
-		// pulse loses a tick of the sample it starts in and gains one of the
-		// sample it ends in.
-		s0 := 5*(x0+x11) + 3*(x2+x3+x8+x9) + x1 + x10 - 3*quiet
-		a, b := x1-x0, x12-x11
-		c := x3 - x2 + x9 - x8
-		s1 := s0 + a + c + x12 - x10
-		s2 := s1 + a + c + b
-		s3 := s2 + a + b + x4 - x2 + x10 - x8
-		s4 := s3 + a + b + x4 - x3 + x10 - x9
-		out := (*[5]int32)(score[5*i : 5*i+5])
-		s0, s1, s2, s3, s4 = s0*n0, s1*n1, s2*n2, s3*n3, s4*n4
-		out[0], out[1], out[2], out[3], out[4] = s0, s1, s2, s3, s4
-		if max(s0, s1, s2, s3, s4) > top {
-			for p, v := range out {
-				if v > top {
-					top, best = v, 5*i+p
-				}
+	return &b.Score[p][i&3]
+}
+
+// silence is the sum of the eight samples between and after the pulses of a
+// preamble that starts in position i of the run.
+func (s *starts) silence(i int) uint16 { return s[i>>2&1].Quiet[i&3] }
+
+// best returns the highest score of a run and where it is, the first of equals.
+func (s *starts) best(run, phases int) (i, p int, top int32) {
+	top = math.MinInt32
+	for k := range min(run, maxRun) {
+		for q := range phases {
+			if v := *s.at(k, q); v > top {
+				i, p, top = k, q, v
 			}
 		}
 	}
-	return best
+	return i, p, top
 }
 
-func (pr *preamble) fit20(score *starts, m []uint16, j, run int) (best int) {
-	for i := range min(run, maxRun) {
+// fit fills the scores of the run positions from j and returns the best start.
+func (pr *preamble) fit(s *starts, m []uint16, j, run int) (i, p int, top int32) {
+	run = min(run, maxRun)
+	if pr.perSample != 5 {
+		pr.fit20(s, m, j, run)
+		return s.best(run, pr.perSample)
+	}
+	top = math.MinInt32
+	for k := 0; k < run; k += 4 {
+		b := &s[k>>2&1].Fit24
+		simd.FitPreamble24(b, m[j+k:], &pr.norm)
+		for q, v := range b.Best[:min(4, run-k)] {
+			if v > top {
+				i, top = k+q, v
+			}
+		}
+	}
+	for p < 4 && *s.at(i, p) != top {
+		p++
+	}
+	return i, p, top
+}
+
+func (pr *preamble) fit20(s *starts, m []uint16, j, run int) {
+	for i := range run {
 		x := (*[gateSpan]uint16)(m[j+i : j+i+gateSpan])
-		quiet := 3 * pr.silence(m, j+i)
+		quiet := x[4] + x[5] + x[6] + x[11] + x[12] + x[13] + x[14] + x[15]
+		s[i>>2&1].Quiet[i&3] = quiet
 		for p := range pr.perSample {
-			sum := -quiet
+			sum := -3 * int32(quiet)
 			for _, t := range pr.taps[p] {
 				k := t.at & 15
 				sum += t.w0*int32(x[k]) + t.w1*int32(x[k+1])
 			}
-			t := i*pr.perSample + p
-			score[t] = sum * pr.norm[p]
-			if score[t] > score[best] {
-				best = t
-			}
+			*s.at(i, p) = sum * pr.norm[p]
 		}
 	}
-	return best
 }
 
 // amplitude is the pulse amplitude a score at phase p stands for.
 func (pr *preamble) amplitude(score int32, p int) float32 {
-	return float32(score) / float32(pr.norm[p]) * pr.gain[p]
+	return float32(score) * pr.gain[p]
 }
 
 // weakest is the amplitude of the weakest of the four pulses, by their energy.

@@ -243,3 +243,42 @@ func BenchmarkADSBKernels(b *testing.B) {
 		})
 	}
 }
+
+func TestFitPreamble24_BitIdentical(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 8))
+	norm := [8]int32{109, 100, 99, 100, 109}
+	eachImpl(t, func(t *testing.T) {
+		m := make([]uint16, FitSpan)
+		for n := range 3000 {
+			for i := range m {
+				switch n % 3 {
+				case 0: // the extremes must not overflow
+					m[i] = Mag8Max * uint16(rng.Uint32()&1)
+				default:
+					m[i] = uint16(rng.Uint32N(Mag8Max + 1))
+				}
+			}
+			var want, got Fit24
+			FitPreamble24Generic(&want, m, &norm)
+			FitPreamble24(&got, m, &norm)
+			if want != got {
+				t.Fatalf("%v:\ngot  %v\nwant %v", m, got, want)
+			}
+		}
+	})
+}
+
+func TestEnergy_BitIdentical(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 10))
+	eachImpl(t, func(t *testing.T) {
+		for n := range 300 {
+			m := make([]uint16, n)
+			for i := range m {
+				m[i] = Mag8Max - uint16(rng.Uint32N(Mag8Max+1))*uint16(n&1)
+			}
+			if want, got := EnergyGeneric(m), Energy(m); got != want {
+				t.Fatalf("n=%d: %d, want %d", n, got, want)
+			}
+		}
+	})
+}

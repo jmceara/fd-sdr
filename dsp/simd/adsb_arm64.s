@@ -28,6 +28,23 @@
 #define UADALP4S(d, n) WORD $(0x6E606800 | ((n)<<5) | (d))
 // uaddlv Dd, Vn.4S
 #define UADDLV4S(d, n) WORD $(0x6EB03800 | ((n)<<5) | (d))
+// umull, umlal, umlsl Vd.4S, Vn.4H, Vm.4H
+#define UMULL4S(d, n, m) OP3(0x2E60C000, d, n, m)
+#define UMLAL4S(d, n, m) OP3(0x2E608000, d, n, m)
+#define UMLSL4S(d, n, m) OP3(0x2E60A000, d, n, m)
+// umlal2 Vd.4S, Vn.8H, Vm.8H
+#define UMLAL24S(d, n, m) OP3(0x6E608000, d, n, m)
+// uaddw, saddw Vd.4S, Vn.4S, Vm.4H
+#define UADDW4S(d, n, m) OP3(0x2E601000, d, n, m)
+#define SADDW4S(d, n, m) OP3(0x0E601000, d, n, m)
+// mul Vd.4S, Vn.4S, Vm.S[0...3]
+#define MUL4S0(d, n, m) OP3(0x4F808000, d, n, m)
+#define MUL4S1(d, n, m) OP3(0x4FA08000, d, n, m)
+#define MUL4S2(d, n, m) OP3(0x4F808800, d, n, m)
+#define MUL4S3(d, n, m) OP3(0x4FA08800, d, n, m)
+#define SMAX4S(d, n, m) OP3(0x4EA06400, d, n, m)
+// uadalp Vd.2D, Vn.4S
+#define UADALP2D(d, n) WORD $(0x6EA06800 | ((n)<<5) | (d))
 // addv Hd, Vn.8H
 #define ADDV8H(d, n) WORD $(0x4E71B800 | ((n)<<5) | (d))
 
@@ -146,8 +163,12 @@ DATA lsbFirst<>+8(SB)/8, $0x8040201008040201
 GLOBL lsbFirst<>(SB), RODATA|NOPTR, $16
 
 // func gate24NEON(dst *byte, m *uint16, n int, rise uint16)
-// Four registers hold the pairs p0...p31 from the current position on; each
-// round of eight positions loads the next eight and the registers take turns.
+// With M_k = max(p_k, p_k+1) the pulses are e1 = p0, e2 = M2, e3 = M8 and
+// e4 = M10, so M is worked out once for each block of eight and serves three
+// times, and p17 comes out on the way. V0-V3 hold p of four blocks, V4 and V5
+// the samples ahead, V6 and V7 M of two blocks, V16 and V17 e2 of two; at each
+// round of eight positions they change turns. The last comparisons of a round
+// are among the first steps of the next: an in-order core would wait for them.
 TEXT ·gate24NEON(SB), NOSPLIT, $0-26
 	MOVD  dst+0(FP), R0
 	MOVD  m+8(FP), R1
@@ -156,150 +177,125 @@ TEXT ·gate24NEON(SB), NOSPLIT, $0-26
 	VDUP  R3, V30.H8
 	MOVD  $lsbFirst<>(SB), R4
 	VLD1  (R4), [V31.B16]
-	ADD   $2, R1, R5
-	VLD1.P 16(R1), [V0.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V0.H8, V0.H8
-	VLD1.P 16(R1), [V1.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V1.H8, V1.H8
-	VLD1.P 16(R1), [V2.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V2.H8, V2.H8
+	VLD1.P 64(R1), [V0.H8, V1.H8, V2.H8, V3.H8]
+	VEXT $2, V1.B16, V0.B16, V5.B16
+	VEXT $2, V2.B16, V1.B16, V6.B16
+	VEXT $2, V3.B16, V2.B16, V7.B16
+	VORR V3.B16, V3.B16, V4.B16
+	VADD V5.H8, V0.H8, V0.H8
+	VADD V6.H8, V1.H8, V1.H8
+	VADD V7.H8, V2.H8, V2.H8
+	VEXT $2, V1.B16, V0.B16, V5.B16
+	VEXT $2, V2.B16, V1.B16, V6.B16
+	UMAX8H(5, 0, 5)
+	UMAX8H(6, 1, 6)
+	VEXT $4, V6.B16, V5.B16, V16.B16
 
 loop:
-	VLD1.P 16(R1), [V3.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V3.H8, V3.H8
-	VEXT $4, V1.B16, V0.B16, V16.B16 // p2
-	VEXT $6, V1.B16, V0.B16, V17.B16 // p3
-	VEXT $12, V1.B16, V0.B16, V18.B16 // p6
-	VEXT $2, V2.B16, V1.B16, V19.B16 // p9
-	VEXT $4, V2.B16, V1.B16, V20.B16 // p10
-	VEXT $6, V2.B16, V1.B16, V21.B16 // p11
-	VEXT $10, V2.B16, V1.B16, V22.B16 // p13
-	VEXT $14, V2.B16, V1.B16, V23.B16 // p15
-	VEXT $2, V3.B16, V2.B16, V24.B16 // p17
-	UMAX8H(16, 16, 17) // e2
-	UMAX8H(17, 1, 19) // e3
-	UMAX8H(20, 20, 21) // e4
-	VADD V18.H8, V22.H8, V18.H8
-	VADD V23.H8, V24.H8, V23.H8
-	UMIN8H(19, 0, 16)
-	VADD V0.H8, V16.H8, V16.H8
-	UMIN8H(21, 17, 20)
-	VADD V17.H8, V20.H8, V17.H8
-	VADD V18.H8, V23.H8, V18.H8 // Q
-	VADD V16.H8, V17.H8, V16.H8 // H
-	UMIN8H(19, 19, 21) // the weakest pulse
-	VUSHR $1, V18.H8, V22.H8
-	VUSHR $3, V16.H8, V23.H8
-	VUSRA $3, V18.H8, V22.H8
-	CMHI8H(23, 19, 23)
-	UMAX8H(22, 22, 30)
-	VADD V22.H8, V18.H8, V22.H8
-	CMHI8H(25, 16, 22)
-	VAND V23.B16, V25.B16, V25.B16
-
-	VLD1.P 16(R1), [V0.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V0.H8, V0.H8
-	VEXT $4, V2.B16, V1.B16, V16.B16 // p2
-	VEXT $6, V2.B16, V1.B16, V17.B16 // p3
+	VLD1.P 16(R1), [V5.H8]
+	VEXT $12, V1.B16, V0.B16, V8.B16 // p6
+	VEXT $2, V5.B16, V4.B16, V13.B16
+	VEXT $10, V2.B16, V1.B16, V9.B16 // p13
+	VEXT $14, V2.B16, V1.B16, V10.B16 // p15
+	VADD V13.H8, V4.H8, V3.H8 // p24...
+	UMIN8H(11, 0, 16)
+	VADD V9.H8, V8.H8, V8.H8
+	VEXT $2, V3.B16, V2.B16, V13.B16 // p17
+	VADD V16.H8, V0.H8, V12.H8
+	UMAX8H(7, 2, 13) // max(p16, p17)
+	VADD V13.H8, V10.H8, V10.H8
+	VEXT $4, V7.B16, V6.B16, V17.B16 // e4, the next e2
+	VADD V10.H8, V8.H8, V8.H8 // Q
+	UMIN8H(9, 6, 17)
+	VADD V17.H8, V6.H8, V13.H8
+	VLD1.P 16(R1), [V4.H8]
+	VUSHR $1, V8.H8, V10.H8
 	VEXT $12, V2.B16, V1.B16, V18.B16 // p6
-	VEXT $2, V3.B16, V2.B16, V19.B16 // p9
-	VEXT $4, V3.B16, V2.B16, V20.B16 // p10
-	VEXT $6, V3.B16, V2.B16, V21.B16 // p11
-	VEXT $10, V3.B16, V2.B16, V22.B16 // p13
-	VEXT $14, V3.B16, V2.B16, V23.B16 // p15
-	VEXT $2, V0.B16, V3.B16, V24.B16 // p17
-	UMAX8H(16, 16, 17) // e2
-	UMAX8H(17, 2, 19) // e3
-	UMAX8H(20, 20, 21) // e4
-	VADD V18.H8, V22.H8, V18.H8
-	VADD V23.H8, V24.H8, V23.H8
-	UMIN8H(19, 1, 16)
-	VADD V1.H8, V16.H8, V16.H8
-	UMIN8H(21, 17, 20)
-	VADD V17.H8, V20.H8, V17.H8
-	VADD V18.H8, V23.H8, V18.H8 // Q
-	VADD V16.H8, V17.H8, V16.H8 // H
-	UMIN8H(19, 19, 21) // the weakest pulse
-	VUSHR $1, V18.H8, V22.H8
-	VUSHR $3, V16.H8, V23.H8
-	VUSRA $3, V18.H8, V22.H8
-	CMHI8H(23, 19, 23)
-	UMAX8H(22, 22, 30)
-	VADD V22.H8, V18.H8, V22.H8
-	CMHI8H(26, 16, 22)
-	VAND V23.B16, V26.B16, V26.B16
-
-	VLD1.P 16(R1), [V1.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V1.H8, V1.H8
-	VEXT $4, V3.B16, V2.B16, V16.B16 // p2
-	VEXT $6, V3.B16, V2.B16, V17.B16 // p3
-	VEXT $12, V3.B16, V2.B16, V18.B16 // p6
-	VEXT $2, V0.B16, V3.B16, V19.B16 // p9
-	VEXT $4, V0.B16, V3.B16, V20.B16 // p10
-	VEXT $6, V0.B16, V3.B16, V21.B16 // p11
-	VEXT $10, V0.B16, V3.B16, V22.B16 // p13
-	VEXT $14, V0.B16, V3.B16, V23.B16 // p15
-	VEXT $2, V1.B16, V0.B16, V24.B16 // p17
-	UMAX8H(16, 16, 17) // e2
-	UMAX8H(17, 3, 19) // e3
-	UMAX8H(20, 20, 21) // e4
-	VADD V18.H8, V22.H8, V18.H8
-	VADD V23.H8, V24.H8, V23.H8
-	UMIN8H(19, 2, 16)
-	VADD V2.H8, V16.H8, V16.H8
-	UMIN8H(21, 17, 20)
-	VADD V17.H8, V20.H8, V17.H8
-	VADD V18.H8, V23.H8, V18.H8 // Q
-	VADD V16.H8, V17.H8, V16.H8 // H
-	UMIN8H(19, 19, 21) // the weakest pulse
-	VUSHR $1, V18.H8, V22.H8
-	VUSHR $3, V16.H8, V23.H8
-	VUSRA $3, V18.H8, V22.H8
-	CMHI8H(23, 19, 23)
-	UMAX8H(22, 22, 30)
-	VADD V22.H8, V18.H8, V22.H8
-	CMHI8H(27, 16, 22)
-	VAND V23.B16, V27.B16, V27.B16
-
-	VLD1.P 16(R1), [V2.H8]
-	VLD1.P 16(R5), [V29.H8]
-	VADD V29.H8, V2.H8, V2.H8
-	VEXT $4, V0.B16, V3.B16, V16.B16 // p2
-	VEXT $6, V0.B16, V3.B16, V17.B16 // p3
+	UMIN8H(11, 11, 9) // the weakest pulse
+	VEXT $2, V4.B16, V5.B16, V23.B16
+	VADD V13.H8, V12.H8, V12.H8 // H
+	VEXT $10, V3.B16, V2.B16, V19.B16 // p13
+	VUSRA $3, V8.H8, V10.H8
+	VEXT $14, V3.B16, V2.B16, V20.B16 // p15
+	VUSHR $3, V12.H8, V14.H8
+	VADD V23.H8, V5.H8, V0.H8 // p24...
+	UMAX8H(10, 10, 30)
+	UMIN8H(21, 1, 17)
+	CMHI8H(11, 11, 14)
+	VADD V19.H8, V18.H8, V18.H8
+	VADD V8.H8, V10.H8, V10.H8
+	VEXT $2, V0.B16, V3.B16, V23.B16 // p17
+	CMHI8H(25, 12, 10)
+	VADD V17.H8, V1.H8, V22.H8
+	VAND V11.B16, V25.B16, V25.B16
+	UMAX8H(6, 3, 23) // max(p16, p17)
+	VADD V23.H8, V20.H8, V20.H8
+	VEXT $4, V6.B16, V7.B16, V16.B16 // e4, the next e2
+	VADD V20.H8, V18.H8, V18.H8 // Q
+	UMIN8H(19, 7, 16)
+	VADD V16.H8, V7.H8, V23.H8
+	VLD1.P 16(R1), [V5.H8]
+	VUSHR $1, V18.H8, V20.H8
+	VEXT $12, V3.B16, V2.B16, V8.B16 // p6
+	UMIN8H(21, 21, 19) // the weakest pulse
+	VEXT $2, V5.B16, V4.B16, V13.B16
+	VADD V23.H8, V22.H8, V22.H8 // H
+	VEXT $10, V0.B16, V3.B16, V9.B16 // p13
+	VUSRA $3, V18.H8, V20.H8
+	VEXT $14, V0.B16, V3.B16, V10.B16 // p15
+	VUSHR $3, V22.H8, V24.H8
+	VADD V13.H8, V4.H8, V1.H8 // p24...
+	UMAX8H(20, 20, 30)
+	UMIN8H(11, 2, 16)
+	CMHI8H(21, 21, 24)
+	VADD V9.H8, V8.H8, V8.H8
+	VADD V18.H8, V20.H8, V20.H8
+	VEXT $2, V1.B16, V0.B16, V13.B16 // p17
+	CMHI8H(26, 22, 20)
+	VADD V16.H8, V2.H8, V12.H8
+	VAND V21.B16, V26.B16, V26.B16
+	UMAX8H(7, 0, 13) // max(p16, p17)
+	VADD V13.H8, V10.H8, V10.H8
+	VEXT $4, V7.B16, V6.B16, V17.B16 // e4, the next e2
+	VADD V10.H8, V8.H8, V8.H8 // Q
+	UMIN8H(9, 6, 17)
+	VADD V17.H8, V6.H8, V13.H8
+	VLD1.P 16(R1), [V4.H8]
+	VUSHR $1, V8.H8, V10.H8
 	VEXT $12, V0.B16, V3.B16, V18.B16 // p6
-	VEXT $2, V1.B16, V0.B16, V19.B16 // p9
-	VEXT $4, V1.B16, V0.B16, V20.B16 // p10
-	VEXT $6, V1.B16, V0.B16, V21.B16 // p11
-	VEXT $10, V1.B16, V0.B16, V22.B16 // p13
-	VEXT $14, V1.B16, V0.B16, V23.B16 // p15
-	VEXT $2, V2.B16, V1.B16, V24.B16 // p17
-	UMAX8H(16, 16, 17) // e2
-	UMAX8H(17, 0, 19) // e3
-	UMAX8H(20, 20, 21) // e4
-	VADD V18.H8, V22.H8, V18.H8
-	VADD V23.H8, V24.H8, V23.H8
-	UMIN8H(19, 3, 16)
-	VADD V3.H8, V16.H8, V16.H8
-	UMIN8H(21, 17, 20)
-	VADD V17.H8, V20.H8, V17.H8
-	VADD V18.H8, V23.H8, V18.H8 // Q
-	VADD V16.H8, V17.H8, V16.H8 // H
-	UMIN8H(19, 19, 21) // the weakest pulse
-	VUSHR $1, V18.H8, V22.H8
-	VUSHR $3, V16.H8, V23.H8
-	VUSRA $3, V18.H8, V22.H8
-	CMHI8H(23, 19, 23)
-	UMAX8H(22, 22, 30)
-	VADD V22.H8, V18.H8, V22.H8
-	CMHI8H(28, 16, 22)
-	VAND V23.B16, V28.B16, V28.B16
-
+	UMIN8H(11, 11, 9) // the weakest pulse
+	VEXT $2, V4.B16, V5.B16, V23.B16
+	VADD V13.H8, V12.H8, V12.H8 // H
+	VEXT $10, V1.B16, V0.B16, V19.B16 // p13
+	VUSRA $3, V8.H8, V10.H8
+	VEXT $14, V1.B16, V0.B16, V20.B16 // p15
+	VUSHR $3, V12.H8, V14.H8
+	VADD V23.H8, V5.H8, V2.H8 // p24...
+	UMAX8H(10, 10, 30)
+	UMIN8H(21, 3, 17)
+	CMHI8H(11, 11, 14)
+	VADD V19.H8, V18.H8, V18.H8
+	VADD V8.H8, V10.H8, V10.H8
+	VEXT $2, V2.B16, V1.B16, V23.B16 // p17
+	CMHI8H(27, 12, 10)
+	VADD V17.H8, V3.H8, V22.H8
+	VAND V11.B16, V27.B16, V27.B16
+	UMAX8H(6, 1, 23) // max(p16, p17)
+	VADD V23.H8, V20.H8, V20.H8
+	VEXT $4, V6.B16, V7.B16, V16.B16 // e4, the next e2
+	VADD V20.H8, V18.H8, V18.H8 // Q
+	UMIN8H(19, 7, 16)
+	VADD V16.H8, V7.H8, V23.H8
+	VUSHR $1, V18.H8, V20.H8
+	UMIN8H(21, 21, 19) // the weakest pulse
+	VADD V23.H8, V22.H8, V22.H8 // H
+	VUSRA $3, V18.H8, V20.H8
+	VUSHR $3, V22.H8, V24.H8
+	UMAX8H(20, 20, 30)
+	CMHI8H(21, 21, 24)
+	VADD V18.H8, V20.H8, V20.H8
+	CMHI8H(28, 22, 20)
+	VAND V21.B16, V28.B16, V28.B16
 	UZP1_16B(25, 25, 26)
 	UZP1_16B(27, 27, 28)
 	VAND   V31.B16, V25.B16, V25.B16
@@ -456,4 +452,104 @@ last:
 	UADDLV4S(20, 20)
 	VMOV V20.D[0], R9
 	MOVW R9, ret+48(FP)
+	RET
+
+// func fitPreamble24NEON(dst *Fit24, m *uint16, norm *[8]int32)
+// Vk holds x_k of the four positions. Half registers and loads of 64 bits: an
+// in-order core issues two of them at a time.
+TEXT ·fitPreamble24NEON(SB), NOSPLIT, $0-24
+	MOVD  dst+0(FP), R0
+	MOVD  m+8(FP), R1
+	MOVD  norm+16(FP), R2
+	FMOVD 0(R1), F0
+	FMOVD 2(R1), F1
+	FMOVD 4(R1), F2
+	FMOVD 6(R1), F3
+	FMOVD 8(R1), F4
+	FMOVD 10(R1), F5
+	FMOVD 12(R1), F6
+	FMOVD 14(R1), F7
+	FMOVD 16(R1), F8
+	FMOVD 18(R1), F9
+	VADD  V6.H4, V5.H4, V5.H4
+	FMOVD 20(R1), F10
+	VADD  V8.H4, V9.H4, V20.H4
+	FMOVD 22(R1), F11
+	VADD  V2.H4, V3.H4, V19.H4
+	FMOVD 24(R1), F12
+	VADD  V7.H4, V5.H4, V5.H4
+	FMOVD 28(R1), F14
+	VADD  V19.H4, V20.H4, V20.H4  // x2+x3+x8+x9
+	FMOVD 30(R1), F15
+	VADD  V11.H4, V0.H4, V19.H4   // x0+x11
+	FMOVD 32(R1), F16
+	VADD  V15.H4, V14.H4, V14.H4
+	FMOVD 34(R1), F17
+	VADD  V10.H4, V1.H4, V21.H4   // x1+x10
+	FMOVD 36(R1), F18
+	VADD  V17.H4, V16.H4, V16.H4
+	VMOVI $5, V29.B8
+	VADD  V14.H4, V5.H4, V5.H4
+	VMOVI $3, V30.B8
+	VADD  V18.H4, V16.H4, V16.H4
+	VUSHR $8, V29.H4, V29.H4
+	VSUB  V0.H4, V1.H4, V22.H4    // a = x1-x0
+	VUSHR $8, V30.H4, V30.H4
+	VADD  V16.H4, V5.H4, V5.H4    // the silence
+	VORR  V5.B8, V5.B8, V31.B8
+	VSUB  V11.H4, V12.H4, V23.H4  // b = x12-x11
+	VSUB  V2.H4, V3.H4, V24.H4
+	VSUB  V8.H4, V9.H4, V25.H4
+	UMULL4S(16, 19, 29)
+	VADD  V23.H4, V22.H4, V23.H4  // a+b
+	VADD  V25.H4, V24.H4, V24.H4  // c = x3-x2+x9-x8
+	VSUB  V10.H4, V12.H4, V25.H4
+	UMLAL4S(16, 20, 30)
+	VADD  V24.H4, V22.H4, V22.H4  // a+c
+	VADD  V10.H4, V4.H4, V4.H4    // x4+x10
+	VADD  V23.H4, V24.H4, V26.H4  // second step: a+b+c
+	VADD  V25.H4, V22.H4, V25.H4  // first step: a+c+x12-x10
+	UMLSL4S(16, 5, 30)
+	VADD  V4.H4, V23.H4, V23.H4   // a+b+x4+x10
+	VADD  V8.H4, V2.H4, V2.H4
+	VADD  V9.H4, V3.H4, V3.H4
+	VLD1  (R2), [V0.S4, V1.S4]
+	VSUB  V2.H4, V23.H4, V27.H4   // third step: less x2+x8
+	VSUB  V3.H4, V23.H4, V28.H4   // fourth step: less x3+x9
+	UADDW4S(16, 16, 21)
+	SADDW4S(17, 16, 25)
+	MUL4S0(2, 16, 0)
+	SADDW4S(18, 17, 26)
+	MUL4S1(3, 17, 0)
+	SADDW4S(19, 18, 27)
+	MUL4S2(4, 18, 0)
+	SADDW4S(20, 19, 28)
+	MUL4S3(5, 19, 0)
+	MUL4S0(6, 20, 1)
+	SMAX4S(7, 2, 3)
+	SMAX4S(8, 4, 5)
+	VST1.P [V2.S4, V3.S4, V4.S4, V5.S4], 64(R0)
+	SMAX4S(7, 7, 6)
+	SMAX4S(7, 7, 8)
+	VST1.P [V6.S4, V7.S4], 32(R0)
+	FMOVD F31, (R0)
+	RET
+
+// func energyNEON(m *uint16, n int) uint64
+TEXT ·energyNEON(SB), NOSPLIT, $0-24
+	MOVD m+0(FP), R0
+	MOVD n+8(FP), R1
+	VEOR V20.B16, V20.B16, V20.B16
+
+loop:
+	VLD1.P 16(R0), [V0.H8]
+	SUBS   $8, R1, R1
+	UMULL4S(1, 0, 0)
+	UMLAL24S(1, 0, 0)
+	UADALP2D(20, 1)
+	BNE    loop
+	VMOV   V20.D[0], R2
+	VMOV   V20.D[1], R3
+	ADD    R2, R3, R3
+	MOVD   R3, ret+16(FP)
 	RET

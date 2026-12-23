@@ -28,8 +28,10 @@ var parityTable = func() (t [256]uint32) {
 }()
 
 // Parity returns the 24-bit parity of the bytes of data.
-func Parity(data []byte) uint32 {
-	var r uint32
+func Parity(data []byte) uint32 { return parityFrom(0, data) }
+
+// parityFrom continues the parity r of the bytes before data.
+func parityFrom(r uint32, data []byte) uint32 {
 	for _, b := range data {
 		r = r<<8&0xFFFFFF ^ parityTable[byte(r>>16)^b]
 	}
@@ -42,7 +44,22 @@ func Parity(data []byte) uint32 {
 // of the aircraft for the formats that overlay it on the parity.
 func Remainder(msg []byte) uint32 {
 	n := len(msg) - 3
-	return Parity(msg[:n]) ^ (uint32(msg[n])<<16 | uint32(msg[n+1])<<8 | uint32(msg[n+2]))
+	return Parity(msg[:n]) ^ last3(msg)
+}
+
+func last3(msg []byte) uint32 {
+	x := msg[len(msg)-3:]
+	return uint32(x[0])<<16 | uint32(x[1])<<8 | uint32(x[2])
+}
+
+// remainders is Remainder of d as a short and, when n bits of it were read, as
+// a long message (0 otherwise), in one pass.
+func remainders(d *[longBits / 8]byte, n int) (short, long uint32) {
+	r := Parity(d[:4])
+	if n >= longBits {
+		long = parityFrom(r, d[4:11]) ^ last3(d[:])
+	}
+	return r ^ last3(d[:7]), long
 }
 
 // SetParity writes the last three bytes of msg so that its Remainder is

@@ -14,7 +14,7 @@ const (
 	// kernels rely on it: 24 ticks of it, halved, still fit an int16.
 	Mag8Max = 2730
 	// Gate24Span is how many magnitudes past a position PreambleGate24 reads.
-	Gate24Span = 25
+	Gate24Span = 32
 	// SliceSpan is how many magnitudes SlicePPM24 may read past the last
 	// sample a bit starts in.
 	SliceSpan = 12
@@ -99,6 +99,61 @@ func PreambleGate24Generic(dst []byte, m []uint16, rise uint16) {
 		}
 		dst[b] = bits
 	}
+}
+
+// FitSpan is how many magnitudes FitPreamble24 reads.
+const FitSpan = 22
+
+// Fit24 is what FitPreamble24 finds.
+type Fit24 struct {
+	Score [5][4]int32 // by tick inside the sample, then sample
+	Best  [4]int32    // the highest score of each sample
+	Quiet [4]uint16   // sum of eight samples a preamble that starts in it leaves silent
+}
+
+// FitPreamble24 tells how well a preamble that starts at each of the 20 ticks
+// of the first four samples of m explains them. Score[p][i] is for the one that
+// starts p ticks into sample i: the filter matched to its four pulses (the
+// ticks each sample has of them) less 24 ticks of the mean of the silence,
+// times norm[p]. No magnitude may exceed Mag8Max.
+func FitPreamble24(dst *Fit24, m []uint16, norm *[8]int32) {
+	_ = m[FitSpan-1]
+	fitPreamble24(dst, m, norm)
+}
+
+// FitPreamble24Generic is the reference of FitPreamble24.
+func FitPreamble24Generic(dst *Fit24, m []uint16, norm *[8]int32) {
+	m = m[:FitSpan]
+	for i := range 4 {
+		x := (*[19]uint16)(m[i : i+19])
+		x0, x1, x2, x3, x4 := int32(x[0]), int32(x[1]), int32(x[2]), int32(x[3]), int32(x[4])
+		x8, x9, x10, x11, x12 := int32(x[8]), int32(x[9]), int32(x[10]), int32(x[11]), int32(x[12])
+		quiet := x[5] + x[6] + x[7] + x[14] + x[15] + x[16] + x[17] + x[18]
+		// One tick later every pulse loses a tick of the sample it starts in and
+		// gains one of the sample it ends in.
+		s0 := 5*(x0+x11) + 3*(x2+x3+x8+x9) + x1 + x10 - 3*int32(quiet)
+		a, b := x1-x0, x12-x11
+		c := x3 - x2 + x9 - x8
+		s1 := s0 + a + c + x12 - x10
+		s2 := s1 + a + c + b
+		s3 := s2 + a + b + x4 - x2 + x10 - x8
+		s4 := s3 + a + b + x4 - x3 + x10 - x9
+		s0, s1, s2, s3, s4 = s0*norm[0], s1*norm[1], s2*norm[2], s3*norm[3], s4*norm[4]
+		dst.Score[0][i], dst.Score[1][i], dst.Score[2][i], dst.Score[3][i], dst.Score[4][i] = s0, s1, s2, s3, s4
+		dst.Best[i], dst.Quiet[i] = max(s0, s1, s2, s3, s4), quiet
+	}
+}
+
+// Energy is the sum of the squares of m, none above Mag8Max.
+func Energy(m []uint16) uint64 { return energy(m) }
+
+// EnergyGeneric is the reference of Energy.
+func EnergyGeneric(m []uint16) uint64 {
+	var sum uint64
+	for _, v := range m {
+		sum += uint64(uint32(v) * uint32(v))
+	}
+	return sum
 }
 
 // PPM24 describes the bits of a Mode S reply at 2.4 MS/s (Annex 10 Vol. IV
