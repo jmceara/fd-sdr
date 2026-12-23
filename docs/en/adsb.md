@@ -74,6 +74,7 @@ At 2.0 MS/s a pulse is exactly one sample long; when it falls between two of the
 
 ## CPU
 
-Processor time per second of signal at 2.4 MS/s, one bit corrected, on a Raspberry Pi 4 held at 1.5 GHz: 2.4 % of one
-core on a quiet band, 3.3 % with 1500 messages per second, 5.5 % with 5000. On a desktop processor of 2017 it is under
-1 % in every case. Everything that sees each sample or each bit has a NEON (arm64) and an SSE2 (amd64) kernel.
+Processor time per second of signal at 2.4 MS/s, one bit corrected, of one core: on a Raspberry Pi 4 held at 1.5 GHz
+2.2 % on a quiet band, 3.1 % with 1500 messages per second, 4.8 % with 5000; on a Raspberry Pi 3 held at 1.2 GHz 4.0 %,
+5.4 % and 9.5 %. On a desktop processor of 2017 it is under 1 % in every case. Everything that sees each sample or each
+bit has a NEON (arm64) and an SSE2 (amd64) kernel.

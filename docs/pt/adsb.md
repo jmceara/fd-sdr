@@ -74,6 +74,7 @@ Em 2,0 MS/s um pulso dura exatamente uma amostra; quando cai entre duas, perde m
 
 ## CPU
 
-Tempo de processador por segundo de sinal a 2,4 MS/s, com correção de um bit, em um Raspberry Pi 4 fixo em 1,5 GHz: 2,4 %
-de um núcleo com a faixa quieta, 3,3 % com 1500 mensagens por segundo, 5,5 % com 5000. Em um processador de mesa de 2017
-fica abaixo de 1 % em todos os casos. Tudo que passa por cada amostra ou por cada bit tem kernel NEON (arm64) e SSE2 (amd64).
+Tempo de processador por segundo de sinal a 2,4 MS/s, com correção de um bit, de um núcleo: em um Raspberry Pi 4 fixo em
+1,5 GHz 2,2 % com a faixa quieta, 3,1 % com 1500 mensagens por segundo, 4,8 % com 5000; em um Raspberry Pi 3 fixo em
+1,2 GHz 4,0 %, 5,4 % e 9,5 %. Em um processador de mesa de 2017 fica abaixo de 1 % em todos os casos. Tudo que passa por
+cada amostra ou por cada bit tem kernel NEON (arm64) e SSE2 (amd64).
