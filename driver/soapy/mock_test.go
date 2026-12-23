@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jmceara/fd-sdr/internal/testtmp"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -166,6 +168,53 @@ func (c *collect) n() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.block
 type releaseSink struct{}
 
 func (releaseSink) Push(b *driver.Block) { b.Release() }
+
+// oneAtATime fails the test when a second search starts during another.
+type oneAtATime struct {
+	*mockLib
+	t  *testing.T
+	in atomic.Int32
+}
+
+func (o *oneAtATime) during(f func()) {
+	if o.in.Add(1) != 1 {
+		o.t.Error("two searches at once")
+	}
+	runtime.Gosched()
+	f()
+	o.in.Add(-1)
+}
+
+func (o *oneAtATime) enumerate(args string) (r []map[string]string) {
+	o.during(func() { r = o.mockLib.enumerate(args) })
+	return r
+}
+
+func (o *oneAtATime) make(args string) (h handle, msg string) {
+	o.during(func() { h, msg = o.mockLib.make(args) })
+	return h, msg
+}
+
+func TestSearches_OneAtATime_RegressionHashCollision(t *testing.T) {
+	l := &oneAtATime{mockLib: newMock(), t: t}
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if i%2 == 0 {
+				list(l, "")
+				return
+			}
+			if d, err := openWith(l, Options{}); err != nil {
+				t.Error(err)
+			} else {
+				d.Close()
+			}
+		}()
+	}
+	wg.Wait()
+}
 
 func TestList_ReopenArgsAndInfo(t *testing.T) {
 	m := newMock()

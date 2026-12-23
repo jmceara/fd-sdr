@@ -87,9 +87,21 @@ func Enumerate(libPath, filter string) ([]driver.Info, error) {
 	return list(l, filter), nil
 }
 
+// findMu keeps one search at a time in the process. SoapySDR asks every module,
+// and some of the libraries behind them (hamlib, of the audio module) set
+// themselves up on the first call without a lock: two receivers that looked for
+// devices at once ended the program with "Hash collision" or a crash.
+var findMu sync.Mutex
+
+func find(l lib, filter string) []map[string]string {
+	findMu.Lock()
+	defer findMu.Unlock()
+	return l.enumerate(filter)
+}
+
 func list(l lib, filter string) []driver.Info {
 	var out []driver.Info
-	for _, kw := range l.enumerate(filter) {
+	for _, kw := range find(l, filter) {
 		out = append(out, infoOf(kw))
 	}
 	return out
@@ -153,11 +165,13 @@ func openWith(l lib, o Options) (*Device, error) {
 		o.BiasTeeKey = "biastee"
 	}
 	o.Args = strings.TrimPrefix(o.Args, "soapy:")
-	found := l.enumerate(o.Args)
+	found := find(l, o.Args)
 	if len(found) == 0 {
 		return nil, fmt.Errorf("%w: no SoapySDR device matches %q", driver.ErrNotFound, o.Args)
 	}
+	findMu.Lock() // it searches again
 	h, msg := l.make(o.Args)
+	findMu.Unlock()
 	if h == 0 {
 		if strings.Contains(strings.ToLower(msg), "busy") || strings.Contains(strings.ToLower(msg), "claim") {
 			return nil, fmt.Errorf("%w: SoapySDRDevice_make(%q): %s", driver.ErrBusy, o.Args, msg)
