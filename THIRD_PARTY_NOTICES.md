@@ -15,6 +15,10 @@ The rtl_tcp, SpyServer and SDR++ server clients are written from facts of those 
 programs reached over TCP. SDR++ (GPL-3.0) publishes no protocol specification: the facts were taken from a pinned
 revision of its source as interface knowledge only, and the client follows that revision.
 
+The KiwiSDR client is written from public descriptions of the server's messages and from permissively licensed
+clients, read for interface facts only: go-kiwisdr-client, sdrainer, multi-coherent-kiwisdr and @fourscore/sdr
+(all MIT). It contains no code of those projects, of the KiwiSDR server or of kiwiclient (GPL).
+
 ## Libraries loaded at run time (not included, not linked)
 
 | Library | Licence | Where it comes from |

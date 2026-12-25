@@ -62,7 +62,7 @@ func TestRegistry_OpensRTLTCPByURL(t *testing.T) {
 
 func TestRegistry_SchemesAndUnknown(t *testing.T) {
 	r := Default()
-	if got := strings.Join(r.Schemes(), ","); got != "rtl_tcp,sdrpp,soapy,spyserver" {
+	if got := strings.Join(r.Schemes(), ","); got != "kiwisdr,rtl_tcp,sdrpp,soapy,spyserver" {
 		t.Fatalf("schemes %s", got)
 	}
 	if _, err := NewRegistry().Open(context.Background(), "rtl_tcp://h", OpenOptions{}); !errors.Is(err, driver.ErrUnavailable) {

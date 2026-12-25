@@ -21,6 +21,8 @@ func TestParse_EverySchemeAndDefaultPort(t *testing.T) {
 		{"soapy://192.0.2.30", "soapy", "192.0.2.30:55132", "soapy://remote=192.0.2.30:55132"},
 		{"sdrpp://[2001:db8::1]", "sdrpp", "[2001:db8::1]:5259", "sdrpp://[2001:db8::1]:5259"},
 		{"sdrpp://[2001:db8::1]:6000", "sdrpp", "[2001:db8::1]:6000", "sdrpp://[2001:db8::1]:6000"},
+		{"kiwisdr://kiwi.example", "kiwisdr", "kiwi.example:8073", "kiwisdr://kiwi.example:8073"},
+		{"kiwi://:pw@kiwi.example:80", "kiwisdr", "kiwi.example:80", "kiwisdr://:***@kiwi.example:80"},
 	}
 	for _, c := range cases {
 		u, err := Parse(c.in)
