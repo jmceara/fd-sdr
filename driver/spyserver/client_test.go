@@ -169,6 +169,9 @@ func TestHandshakeStreamAndGaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.expect(t, [3]uint32{cmdSetSetting, setStreamingEnabled, 1})
+	if err := d.SetSampleRate(600_000); !errors.Is(err, driver.ErrBusy) {
+		t.Fatalf("a new rate while streaming: %v", err)
+	}
 	go func() {
 		s.message(t, msgIQInt16, 7, []byte{1, 0, 2, 0, 3, 0, 4, 0})
 		s.message(t, msgPong, 0, nil)                     // not part of the IQ series
@@ -195,6 +198,9 @@ func TestReadOnlyFollowsTheControllerAndTakesOver(t *testing.T) {
 		[3]uint32{cmdSetSetting, setIQDecimation, 3})
 	if !d.ReadOnly() {
 		t.Fatal("must be read-only")
+	}
+	if c := d.Capabilities(); c.FreqMinHz != 131_000_000 || c.FreqMaxHz != 132_000_000 {
+		t.Fatalf("range of a read-only client: %d to %d", c.FreqMinHz, c.FreqMaxHz)
 	}
 	if err := d.SetCenter(436_000_000); !errors.Is(err, ErrReadOnly) {
 		t.Fatalf("a frequency out of reach: %v", err)

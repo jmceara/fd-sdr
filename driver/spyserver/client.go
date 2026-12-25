@@ -321,7 +321,8 @@ func (d *Device) Info() driver.Info {
 		Name: "SpyServer " + d.addr, Tuner: i.TypeName()}
 }
 
-// Capabilities come from the server's device information.
+// Capabilities come from the server's device information. The tuning range of a read-only client is what the
+// server allows it now.
 func (d *Device) Capabilities() driver.Capabilities {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -332,10 +333,14 @@ func (d *Device) Capabilities() driver.Capabilities {
 	case fmtFloat:
 		f = driver.FormatCF32
 	}
+	low, high := d.info.MinFrequency, d.info.MaxFrequency
+	if s := d.sync; !s.CanControl && s.MaxIQCenter >= s.MinIQCenter && s.MaxIQCenter > 0 {
+		low, high = max(low, s.MinIQCenter), min(high, s.MaxIQCenter)
+	}
 	return driver.Capabilities{
 		SampleRates: d.info.Rates(),
-		FreqMinHz:   int64(d.info.MinFrequency),
-		FreqMaxHz:   int64(d.info.MaxFrequency),
+		FreqMinHz:   int64(low),
+		FreqMaxHz:   int64(high),
 		Formats:     []driver.Format{f},
 		MaxSpanHz:   int(d.info.MaxBandwidth),
 	}
@@ -370,7 +375,7 @@ func (d *Device) SetSampleRate(rate int) error {
 			return nil
 		}
 		if d.started {
-			return fmt.Errorf("spyserver: the sample rate cannot change while streaming")
+			return fmt.Errorf("%w: spyserver: stop the stream before changing the sample rate", driver.ErrBusy)
 		}
 		d.decim = dec
 		return d.commandLocked(setSetting(setIQDecimation, dec))
