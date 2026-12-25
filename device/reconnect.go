@@ -320,6 +320,10 @@ func (l *Lease) current() driver.Device {
 
 func (l *Lease) supervise(ctx context.Context, done chan struct{}) {
 	defer close(done)
+	o := l.m.o
+	policy := backoff.Policy{Initial: o.BackoffMin, Max: o.BackoffMax}.Bounded()
+	bo := backoff.New(policy, o.seed)
+	since := o.clock.Now()
 	for {
 		inner := l.current()
 		if inner == nil {
@@ -356,16 +360,21 @@ func (l *Lease) supervise(ctx context.Context, done chan struct{}) {
 		l.mu.Unlock()
 		_ = inner.Close()
 		l.m.setState(l.key, Reconnecting, err)
-		if !l.reconnect(ctx) {
+		// A stream that breaks soon after each opening (a server that accepts and then drops, a loose plug)
+		// is tried less and less often; one that lasted starts again from the shortest wait.
+		if o.clock.Now().Sub(since) >= policy.Max {
+			bo.Reset()
+		}
+		if !l.reconnect(ctx, bo) {
 			return
 		}
+		since = o.clock.Now()
 	}
 }
 
 // reconnect reopens the same identity until it works or ctx ends.
-func (l *Lease) reconnect(ctx context.Context) bool {
+func (l *Lease) reconnect(ctx context.Context, bo *backoff.Backoff) bool {
 	o := l.m.o
-	bo := backoff.New(backoff.Policy{Initial: o.BackoffMin, Max: o.BackoffMax}, o.seed)
 	for attempt := 1; ; attempt++ {
 		wait := bo.Next()
 		l.m.event(l.key, Event{Kind: KindReconnectAttempt, Owner: l.owner, Attempt: attempt, NextIn: wait, State: Reconnecting})

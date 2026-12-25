@@ -419,6 +419,31 @@ func TestLease_CloseDuringReconnect(t *testing.T) {
 	}
 }
 
+// A stream that breaks right after each opening is tried less and less often.
+func TestLease_WaitsGrowWhileTheStreamDoesNotLast(t *testing.T) {
+	src := &fakeSource{}
+	src.set(unit("A"))
+	m, ev, clk := newManager(t, src) // its time stands still: no stream ever lasts
+	m.Discover(context.Background())
+	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := l.Start(context.Background(), make(chanSink, 4)); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		src.last().Lose()
+		waitFor(t, ev, "running again", func(e Event) bool { return e.Kind == KindState && e.Prev == Reconnecting && e.State == Running })
+	}
+	clk.mu.Lock()
+	defer clk.mu.Unlock()
+	if w := clk.waits; len(w) != 3 || w[1] < 3*w[0]/2 || w[2] < 3*w[1]/2 {
+		t.Fatalf("waits %v", w)
+	}
+}
+
 func TestLease_NormalEndIsNotALoss(t *testing.T) {
 	src := &fakeSource{maxBlock: 2}
 	src.set(unit("A"))
