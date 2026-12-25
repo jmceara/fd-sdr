@@ -1,5 +1,6 @@
 // Package remote opens a receiver on another machine from one address, the way an operator pastes it:
-// "rtl_tcp://host:1234", "spyserver://host:5555", "soapy://remote=host:55132" or "sdrpp://host:5259".
+// "rtl_tcp://host:1234", "spyserver://host:5555", "soapy://remote=host:55132", "sdrpp://host:5259" or
+// "kiwisdr://host:8073".
 // It parses and masks those addresses, gives the traffic and span of a stream, and tells a slow link
 // from a healthy one. It loads no library: package registry opens and probes the receivers.
 package remote
@@ -18,6 +19,7 @@ const (
 	SchemeSpyServer = "spyserver"
 	SchemeSoapy     = "soapy"
 	SchemeSDRPP     = "sdrpp"
+	SchemeKiwiSDR   = "kiwisdr"
 )
 
 // Default ports of each protocol.
@@ -26,6 +28,7 @@ const (
 	PortSpyServer = "5555"
 	PortSoapy     = "55132"
 	PortSDRPP     = "5259"
+	PortKiwiSDR   = "8073"
 )
 
 var schemes = map[string]struct{ driver, port string }{
@@ -33,22 +36,24 @@ var schemes = map[string]struct{ driver, port string }{
 	SchemeSpyServer: {"spyserver", PortSpyServer},
 	SchemeSoapy:     {"soapy", PortSoapy},
 	SchemeSDRPP:     {"sdrpp", PortSDRPP},
+	SchemeKiwiSDR:   {"kiwisdr", PortKiwiSDR},
 }
 
 // aliases are other spellings accepted for a scheme.
-var aliases = map[string]string{"rtltcp": SchemeRTLTCP, "sdr": SchemeSpyServer, "soapyremote": SchemeSoapy, "sdrplusplus": SchemeSDRPP}
+var aliases = map[string]string{"rtltcp": SchemeRTLTCP, "sdr": SchemeSpyServer, "soapyremote": SchemeSoapy, "sdrplusplus": SchemeSDRPP, "kiwi": SchemeKiwiSDR}
 
 // ErrAddress means the text is not a receiver address this package understands.
 var ErrAddress = errors.New("remote: bad receiver address")
 
 // URL is one parsed receiver address.
 type URL struct {
-	Scheme string // rtl_tcp, spyserver, soapy or sdrpp
-	Driver string // the driver name of the configuration: rtltcp, spyserver, soapy or sdrpp
+	Scheme string // rtl_tcp, spyserver, soapy, sdrpp or kiwisdr
+	Driver string // the driver name of the configuration: rtltcp, spyserver, soapy, sdrpp or kiwisdr
 	Host   string
 	Port   string
-	// User and Password come from "user:password@host" (none of the four protocols sends them, but an
-	// address copied from a tunnel or a proxy may carry them; they are kept so the address round-trips).
+	// User and Password come from "user:password@host". A KiwiSDR gets them (the user is the name shown to its
+	// owner; ":password@host" gives none). The other protocols do not send them, but an address copied from a
+	// tunnel or a proxy may carry them; they are kept so the address round-trips.
 	User     string
 	Password string
 	// Args are the extra SoapySDR arguments after the remote address ("remote:driver=rtlsdr,serial=…"), in order.
@@ -98,7 +103,7 @@ func Parse(s string) (URL, error) {
 	s = strings.TrimSpace(s)
 	scheme, rest, ok := strings.Cut(s, "://")
 	if !ok {
-		return URL{}, fmt.Errorf("%w: %q has no scheme (rtl_tcp://, spyserver://, soapy://, sdrpp://)", ErrAddress, Mask(s))
+		return URL{}, fmt.Errorf("%w: %q has no scheme (rtl_tcp://, spyserver://, soapy://, sdrpp://, kiwisdr://)", ErrAddress, Mask(s))
 	}
 	scheme = strings.ToLower(strings.TrimSpace(scheme))
 	if a, ok := aliases[scheme]; ok {
@@ -179,7 +184,7 @@ func IsRemote(s string) bool {
 }
 
 // Drivers are the configuration driver names reached by an address.
-func Drivers() []string { return []string{"rtltcp", "spyserver", "soapy", "sdrpp"} }
+func Drivers() []string { return []string{"rtltcp", "spyserver", "soapy", "sdrpp", "kiwisdr"} }
 
 func splitHostPort(s, defPort string) (string, string, error) {
 	if s == "" {

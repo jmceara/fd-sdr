@@ -1,4 +1,4 @@
-// Package registry opens a remote receiver from its address: rtl_tcp, SpyServer and SDR++ server in pure Go, SoapyRemote
+// Package registry opens a remote receiver from its address: rtl_tcp, SpyServer, SDR++ server and KiwiSDR in pure Go, SoapyRemote
 // through the SoapySDR library, and probes one (model, ranges, rates, and whether the network carries the
 // stream). Parsing and masking addresses live in the parent package remote, which loads no library.
 package registry
@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/kiwisdr"
 	"github.com/jmceara/fd-sdr/driver/remote"
 	"github.com/jmceara/fd-sdr/driver/rtltcp"
 	"github.com/jmceara/fd-sdr/driver/sdrpp"
@@ -25,6 +26,9 @@ type OpenOptions struct {
 	Rate int
 	// CU8 asks a SpyServer for 8-bit samples (half the traffic of 16-bit ones).
 	CU8 bool
+	// NoReconnect ends the stream with driver.ErrLost at the first loss, for a caller that reconnects by itself
+	// (package device does); otherwise the pure-Go drivers redial on their own.
+	NoReconnect bool
 	// SoapyLib overrides where SoapySDR is loaded from ("" = the usual search).
 	SoapyLib string
 	// Dial replaces the TCP dialer of the pure-Go protocols (tests use net.Pipe).
@@ -43,14 +47,15 @@ type Registry struct {
 // NewRegistry returns an empty registry.
 func NewRegistry() *Registry { return &Registry{openers: map[string]Opener{}} }
 
-// Default returns a registry with the built-in drivers: rtl_tcp, SpyServer and the SDR++ server in pure Go,
-// and SoapyRemote through the SoapySDR library (driver=remote).
+// Default returns a registry with the built-in drivers: rtl_tcp, SpyServer, the SDR++ server and KiwiSDR in pure
+// Go, and SoapyRemote through the SoapySDR library (driver=remote).
 func Default() *Registry {
 	r := NewRegistry()
 	r.Register(remote.SchemeRTLTCP, openRTLTCP)
 	r.Register(remote.SchemeSpyServer, openSpyServer)
 	r.Register(remote.SchemeSoapy, openSoapy)
 	r.Register(remote.SchemeSDRPP, openSDRPP)
+	r.Register(remote.SchemeKiwiSDR, openKiwiSDR)
 	return r
 }
 
@@ -98,11 +103,11 @@ func (r *Registry) OpenURL(ctx context.Context, u remote.URL, o OpenOptions) (dr
 }
 
 func openRTLTCP(ctx context.Context, u remote.URL, o OpenOptions) (driver.Device, error) {
-	return rtltcp.Open(ctx, rtltcp.Options{Addr: u.Addr(), Rate: o.Rate, Dial: o.Dial})
+	return rtltcp.Open(ctx, rtltcp.Options{Addr: u.Addr(), Rate: o.Rate, NoReconnect: o.NoReconnect, Dial: o.Dial})
 }
 
 func openSpyServer(ctx context.Context, u remote.URL, o OpenOptions) (driver.Device, error) {
-	return spyserver.Open(ctx, spyserver.Options{Addr: u.Addr(), Rate: o.Rate, CU8: o.CU8, Dial: o.Dial})
+	return spyserver.Open(ctx, spyserver.Options{Addr: u.Addr(), Rate: o.Rate, CU8: o.CU8, NoReconnect: o.NoReconnect, Dial: o.Dial})
 }
 
 func openSoapy(_ context.Context, u remote.URL, o OpenOptions) (driver.Device, error) {
@@ -110,5 +115,9 @@ func openSoapy(_ context.Context, u remote.URL, o OpenOptions) (driver.Device, e
 }
 
 func openSDRPP(ctx context.Context, u remote.URL, o OpenOptions) (driver.Device, error) {
-	return sdrpp.Open(ctx, sdrpp.Options{Addr: u.Addr(), Dial: o.Dial})
+	return sdrpp.Open(ctx, sdrpp.Options{Addr: u.Addr(), NoReconnect: o.NoReconnect, Dial: o.Dial})
+}
+
+func openKiwiSDR(ctx context.Context, u remote.URL, o OpenOptions) (driver.Device, error) {
+	return kiwisdr.Open(ctx, kiwisdr.Options{Addr: u.Addr(), Password: u.Password, ClientName: u.User, NoReconnect: o.NoReconnect, Dial: o.Dial})
 }
