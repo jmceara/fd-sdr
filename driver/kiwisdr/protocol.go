@@ -2,6 +2,7 @@
 // descriptions and permissively licensed clients; no code of any client or of the server is copied:
 //   - layout of the SND frame: README of github.com/iikolodziej/multi-coherent-kiwisdr (MIT), "KiwiSDR protocol";
 //   - path, commands and refusals: github.com/strickyak/go-kiwisdr-client (MIT) and github.com/ftl/sdrainer (MIT);
+//   - meaning of the "badp" codes: what the web page of the receiver itself tells its visitors;
 //   - flags of the frame: the npm package @fourscore/sdr 1.1.0 (MIT);
 //   - 12 and 20.25 kHz streams, 512 samples per frame: C. Mayer, hcab14.blogspot.com, 2019.
 
@@ -15,6 +16,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/jmceara/fd-sdr/driver"
 )
 
 // Every message starts with a tag of three letters.
@@ -40,6 +43,23 @@ var (
 	// ErrPassword means the server refused the password, or wants one.
 	ErrPassword = errors.New("kiwisdr: the server refused the password")
 )
+
+// refusal is the error of a "badp" code: nil when the connection was accepted. Despite its name, the field also
+// tells refusals that have nothing to do with the password and that may pass by themselves. The other codes are
+// a wrong or missing password and the refusals of an administrator, which this client never is.
+func refusal(code string) error {
+	switch code {
+	case "0":
+		return nil
+	case "2":
+		return fmt.Errorf("%w: the server is still starting", driver.ErrBusy)
+	case "5":
+		return fmt.Errorf("%w: the server takes no more connections from this address", driver.ErrBusy)
+	case "6":
+		return fmt.Errorf("%w: the server is updating its database", driver.ErrBusy)
+	}
+	return fmt.Errorf("%w (code %s)", ErrPassword, code)
+}
 
 // field is one "name=value" of a MSG.
 type field struct{ name, value string }

@@ -115,9 +115,10 @@ func ParseAddr(s string) (string, error) {
 	return net.JoinHostPort(host, DefaultPort), nil
 }
 
-// Open connects, authenticates and learns the sample rate. A receiver with every channel taken, or switched
-// off by its owner, gives driver.ErrBusy; a refused password ErrPassword; an unreachable address
-// driver.ErrNotFound; another kind of server ErrProtocol.
+// Open connects, authenticates and learns the sample rate. A receiver with every channel taken, switched off by
+// its owner, or that takes only one connection from each address and already has one from this one, gives
+// driver.ErrBusy; a refused password ErrPassword; an unreachable address driver.ErrNotFound; another kind of
+// server ErrProtocol.
 func Open(ctx context.Context, o Options) (*Device, error) {
 	addr, err := ParseAddr(o.Addr)
 	if err != nil {
@@ -221,8 +222,8 @@ func (d *Device) onMsg(body []byte) (rate int, accepted bool, err error) {
 	for _, f := range parseMsg(body) {
 		switch f.name {
 		case "badp":
-			if f.value != "0" {
-				return 0, false, fmt.Errorf("%w: kiwisdr %s (code %s)", ErrPassword, d.addr, f.value)
+			if err := refusal(f.value); err != nil {
+				return 0, false, fmt.Errorf("%w: kiwisdr %s", err, d.addr)
 			}
 			accepted = true
 		case "too_busy":

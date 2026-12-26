@@ -352,6 +352,7 @@ func TestKeepAlive(t *testing.T) {
 
 func TestOpenRefusals(t *testing.T) {
 	for text, want := range map[string]error{"too_busy=8": driver.ErrBusy, "down=1": driver.ErrBusy, "audio_rate=12000 badp=1": ErrPassword,
+		"badp=5": driver.ErrBusy, "audio_rate=12000 badp=5": driver.ErrBusy, "badp=2": driver.ErrBusy, "badp=6": driver.ErrBusy, "badp=3": ErrPassword,
 		"audio_rate=fast": ErrProtocol} {
 		d := newDialer(t)
 		wait := opening(options(d))
