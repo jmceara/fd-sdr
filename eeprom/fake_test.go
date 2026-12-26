@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,6 +42,8 @@ type fakeState struct {
 	// FailWrite makes a write end with an error; Garble makes it succeed but store another serial.
 	FailWrite bool `json:"fail_write,omitempty"`
 	Garble    bool `json:"garble,omitempty"`
+	// NoEEPROM lists the units without an EEPROM.
+	NoEEPROM []int `json:"no_eeprom,omitempty"`
 }
 
 func report(u fakeUnit) string {
@@ -100,6 +103,10 @@ func fakeMain(statePath string, args []string, in *os.File, out *os.File) int {
 	if u.Busy {
 		fmt.Fprintf(out, "usb_claim_interface error -6\nFailed to open rtlsdr device #%d.\n", idx)
 		return 1
+	}
+	if slices.Contains(st.NoEEPROM, idx) {
+		fmt.Fprintf(out, "Found Rafael Micro R820T tuner\n\nNo EEPROM has been found.\n")
+		return 253
 	}
 	fmt.Fprintf(out, "Found Rafael Micro R820T tuner\n\nCurrent configuration:\n%s", report(*u))
 	if dump != "" {

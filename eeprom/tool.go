@@ -34,6 +34,9 @@ import (
 // ErrBusy: the dongle is held by another program (rtl_eeprom could not claim its USB interface).
 var ErrBusy = errors.New("the dongle is in use by another program")
 
+// ErrNoEEPROM: the receiver has no EEPROM, so its serial cannot be changed.
+var ErrNoEEPROM = errors.New("this dongle has no EEPROM: its serial cannot be changed, choose it by its position in the list")
+
 // ErrNoChange: the request would write what the EEPROM already holds.
 var ErrNoChange = errors.New("nothing to change: the dongle already has these values")
 
@@ -102,6 +105,9 @@ func classify(what string, err error, out string) error {
 	low := strings.ToLower(out)
 	if strings.Contains(low, "usb_claim_interface error") || strings.Contains(low, "failed to open rtlsdr device") {
 		return fmt.Errorf("%s: %w", what, ErrBusy)
+	}
+	if strings.Contains(low, "no eeprom has been found") {
+		return fmt.Errorf("%s: %w", what, ErrNoEEPROM)
 	}
 	if strings.Contains(low, "no supported devices found") {
 		return fmt.Errorf("%s: no RTL-SDR dongle found", what)

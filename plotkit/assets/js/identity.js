@@ -29,7 +29,7 @@
     no_tool: "identity.err_no_tool", not_found: "identity.err_not_found", mismatch: "identity.err_mismatch", busy: "identity.err_busy",
     bad_token: "identity.err_bad_token", confirm: "identity.err_confirm", serial_used: "identity.err_serial_used",
     no_change: "identity.err_no_change", bad_serial: "identity.err_bad_serial", bad_text: "identity.err_bad_text",
-    failed: "identity.err_failed", not_rtlsdr: "identity.err_not_rtlsdr"
+    failed: "identity.err_failed", not_rtlsdr: "identity.err_not_rtlsdr", no_eeprom: "identity.err_no_eeprom"
   };
 
   function t(k, p) { return AB.t ? AB.t(k, p) : k; }

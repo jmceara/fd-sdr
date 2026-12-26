@@ -638,3 +638,17 @@ func TestUnitsOf(t *testing.T) {
 		t.Errorf("a duplicate serial is never released by serial: %+v", got[4])
 	}
 }
+
+// Some receivers have no EEPROM: nothing can be written, and the person has to be told that instead of "failed".
+func TestCheck_ADongleWithoutEEPROMSaysSo(t *testing.T) {
+	r := two(t)
+	r.f.update(func(s *fakeState) { s.NoEEPROM = []int{1} })
+	res, err := r.svc.Check(context.Background(), CheckRequest{Index: 1, Serial: "00000020"})
+	if !errors.Is(err, ErrNoEEPROM) || res.Free || res.Token != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	code, m := post(t, r.svc.Handler(), "/check", `{"index":1,"serial":"00000020"}`)
+	if code != 422 || m["error"] != "no_eeprom" {
+		t.Errorf("%d %v", code, m)
+	}
+}

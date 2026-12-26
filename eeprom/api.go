@@ -23,8 +23,8 @@ const requestTimeout = 90 * time.Second
 //	POST /verify   VerifyRequest -> VerifyResult     (after the replug)
 //
 // Errors are {"error": code, "message": text}; the codes are no_tool, bad_request, bad_serial, bad_text,
-// not_found, mismatch, not_rtlsdr, busy, bad_token, confirm, serial_used, no_change and failed. The handler does not
-// authenticate: the application mounts it behind its own login.
+// not_found, mismatch, not_rtlsdr, busy, bad_token, confirm, serial_used, no_change, no_eeprom and failed. The handler
+// does not authenticate: the application mounts it behind its own login.
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, s.Status()) })
@@ -127,6 +127,8 @@ func writeFailure(w http.ResponseWriter, err error) {
 		status, b.Error = http.StatusUnprocessableEntity, "confirm"
 	case errors.Is(err, ErrSerialUsed):
 		status, b.Error = http.StatusConflict, "serial_used"
+	case errors.Is(err, ErrNoEEPROM):
+		status, b.Error = http.StatusUnprocessableEntity, "no_eeprom"
 	case errors.Is(err, ErrNoChange):
 		status, b.Error = http.StatusUnprocessableEntity, "no_change"
 	default:

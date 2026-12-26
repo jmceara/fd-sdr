@@ -163,5 +163,6 @@
   "identity.err_bad_serial": "Use 1 to 8 letters or digits.",
   "identity.err_bad_text": "Use 1 to 24 letters, digits, spaces, dots, dashes or underscores.",
   "identity.err_failed": "The write failed; the copy of the memory was kept.",
-  "identity.err_not_rtlsdr": "Only RTL-SDR dongles can be renamed here."
+  "identity.err_not_rtlsdr": "Only RTL-SDR dongles can be renamed here.",
+  "identity.err_no_eeprom": "This dongle has no memory (EEPROM), so its serial cannot be changed. Choose it by its position in the list."
 }
