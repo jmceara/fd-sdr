@@ -2,6 +2,13 @@
 
 *[English](README.md)*
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/svg/logo-on-dark.svg">
+    <img src="branding/svg/logo-on-light.svg" alt="fd-sdr" width="420">
+  </picture>
+</p>
+
 **Uma biblioteca de rádio definido por software para Go, sem cgo:** drivers de receptores, um
 gerenciador de dispositivos com reconexão automática e os blocos de DSP de um receptor multicanal. É a
 base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](https://github.com/jmceara/fd-datalink).
