@@ -28,3 +28,7 @@ func CallArgs(uintptr, []uintptr) uintptr { return 0 }
 
 // NewCallback returns 0 on an unsupported platform.
 func NewCallback(any) uintptr { return 0 }
+
+// RegisterFunc does nothing on an unsupported platform: no library loads, so
+// the bound function is never called.
+func RegisterFunc(any, uintptr) {}

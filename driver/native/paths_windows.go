@@ -73,3 +73,8 @@ func CallArgs(fn uintptr, args []uintptr) uintptr {
 // parameter is purego.CDecl; on amd64 there is one convention). Callbacks are
 // never freed and a process may create at most ~2000: create one per driver.
 func NewCallback(fn any) uintptr { return purego.NewCallback(fn) }
+
+// RegisterFunc binds the C function at fn to the Go function variable *fptr
+// (a pointer to a func), for signatures SyscallN cannot place, such as mixed
+// integer and float arguments.
+func RegisterFunc(fptr any, fn uintptr) { purego.RegisterFunc(fptr, fn) }

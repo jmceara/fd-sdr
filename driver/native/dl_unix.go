@@ -41,3 +41,8 @@ func CallArgs(fn uintptr, args []uintptr) uintptr {
 // freed and a process may create at most ~2000: create one per driver, not
 // one per device or stream.
 func NewCallback(fn any) uintptr { return purego.NewCallback(fn) }
+
+// RegisterFunc binds the C function at fn to the Go function variable *fptr
+// (a pointer to a func), for signatures SyscallN cannot place, such as mixed
+// integer and float arguments.
+func RegisterFunc(fptr any, fn uintptr) { purego.RegisterFunc(fptr, fn) }

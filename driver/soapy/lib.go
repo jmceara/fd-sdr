@@ -11,8 +11,6 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
-
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/native"
 )
@@ -144,12 +142,12 @@ func loadLib(override string) (lib, error) {
 	if v := native.GoString(native.Call(apiVersion), 32); !strings.HasPrefix(v, "0.8") {
 		return nil, driver.Unavailable("SoapySDR at " + l.Path + " has API " + v + "; 0.8 is required")
 	}
-	purego.RegisterFunc(&c.setSampleRateF, setRate)
-	purego.RegisterFunc(&c.setFrequencyF, setFreq)
-	purego.RegisterFunc(&c.setGainF, setGain)
-	purego.RegisterFunc(&c.setGainElementF, setGainEl)
+	native.RegisterFunc(&c.setSampleRateF, setRate)
+	native.RegisterFunc(&c.setFrequencyF, setFreq)
+	native.RegisterFunc(&c.setGainF, setGain)
+	native.RegisterFunc(&c.setGainElementF, setGainEl)
 	if setCorr != 0 {
-		purego.RegisterFunc(&c.setFreqCorrF, setCorr)
+		native.RegisterFunc(&c.setFreqCorrF, setCorr)
 		c.hasFreqCorrection = true
 	}
 	loaded = c
