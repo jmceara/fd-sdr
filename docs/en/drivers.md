@@ -78,3 +78,12 @@ gain to 0). A receive-only module is detected by its number of transmit channels
 Morse with a smooth envelope, Gaussian continuous-phase tone sequences for FT8/FT4-style modes, UTC slot timing; it encodes no
 messages) and `cmd/txprobe` tries it: dry run by default, `-enable` needs `-band`, `-freq` and `-gain`. Transmit range of the
 radios: LimeSDR Mini from 10 MHz, PlutoSDR from 70 MHz (325 MHz on stock firmware), HackRF from 1 MHz.
+
+## Everything the radio offers (`driver.Configurable`)
+
+A device that implements `driver.Configurable` describes and changes every control its module has, so a program can show
+and set it all and nothing is hidden behind the library: `Settings()` (every module setting with type, current value, range
+and options: bias tee, LNA path, calibration, clock source...), `SetSetting`, `GainElements(tx)` (every stage of the gain chain
+with range and value: LNA, TIA, PGA, PAD, IAMP...), `SetGainElement`, `AntennaPorts(tx)`, `BandwidthRanges(tx)` and
+`SetBandwidth`. The Soapy driver implements it for every radio it opens; `TestHW_DescribeRadio` prints it for a real device
+(LimeSDR Mini: RX LNA/TIA/PGA, TX PAD/IAMP, five RX and four TX ports, filter ranges).

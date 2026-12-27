@@ -79,3 +79,12 @@ ganho volta a 0). Um módulo só de recepção é reconhecido pelo número de ca
 horário de slot UTC; não codifica mensagens) e o `cmd/txprobe` experimenta: simulação por padrão, `-enable` exige `-band`,
 `-freq` e `-gain`. Faixa de transmissão dos rádios: LimeSDR Mini a partir de 10 MHz, PlutoSDR a partir de 70 MHz (325 MHz no
 firmware original), HackRF a partir de 1 MHz.
+
+## Tudo o que o rádio oferece (`driver.Configurable`)
+
+Um dispositivo que implementa `driver.Configurable` descreve e altera cada controle do seu módulo, para que o programa possa
+mostrar e ajustar tudo e nada fique escondido atrás da biblioteca: `Settings()` (cada ajuste do módulo com tipo, valor atual,
+faixa e opções: bias tee, caminho do LNA, calibração, fonte de clock...), `SetSetting`, `GainElements(tx)` (cada estágio da
+cadeia de ganho com faixa e valor: LNA, TIA, PGA, PAD, IAMP...), `SetGainElement`, `AntennaPorts(tx)`, `BandwidthRanges(tx)` e
+`SetBandwidth`. O driver Soapy o implementa para todo rádio que abre; `TestHW_DescribeRadio` imprime tudo de um dispositivo real
+(LimeSDR Mini: LNA/TIA/PGA no RX, PAD/IAMP no TX, cinco portas de RX e quatro de TX, faixas do filtro).

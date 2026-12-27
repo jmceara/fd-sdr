@@ -60,11 +60,11 @@ type lib interface {
 	setGain(h handle, db float64) int32
 	setGainElement(h handle, name string, db float64) int32
 	setFreqCorrection(h handle, ppm float64) int32
-	writeSetting(h handle, key, value string) int32
 	// setAntenna selects the named receive antenna (or input) of channel 0.
 	setAntenna(h handle, name string) int32
 	// readSetting returns the module's value for key; "" = unknown key.
 	readSetting(h handle, key string) string
+	writeSetting(h handle, key, value string) int32
 	setupStream(h handle, format string) (uintptr, string)
 	activate(h handle, st uintptr) int32
 	deactivate(h handle, st uintptr) int32
@@ -90,6 +90,28 @@ type lib interface {
 	newWriter(h handle, st uintptr) writer
 }
 
+// settingInfo is one entry of SoapySDRDevice_getSettingInfo.
+type settingInfo struct {
+	key, value, name, desc, units string
+	kind                          int // 0 bool, 1 int, 2 float, 3 string (SoapySDRArgInfoType)
+	min, max, step                float64
+	options, optionNames          []string
+}
+
+// extLib is the part of the C API that describes and changes everything a radio offers. It is kept apart from lib
+// so a library without these symbols still works for plain receiving.
+type extLib interface {
+	settingInfos(h handle) []settingInfo
+	ext() bool
+	gainElementNames(h handle, tx bool) []string
+	gainElementRange(h handle, tx bool, name string) (min, max, step float64)
+	gainElementValue(h handle, tx bool, name string) float64
+	setGainElementDir(h handle, tx bool, name string, db float64) int32
+	antennaNames(h handle, tx bool) []string
+	bandwidthRanges(h handle, tx bool) [][3]float64
+	setBandwidth(h handle, tx bool, hz float64) int32
+}
+
 // writer calls SoapySDRDevice_writeStream without allocating.
 type writer interface {
 	// write sends buf (complex float32, interleaved I,Q) with the given
@@ -111,7 +133,12 @@ type cLib struct {
 	enumerate_, kwargsListClear, makeStr, unmake_, lastError_, listRates, freqRangeFn,
 	listGains, stringsClear, free, setupStream_, activate_, deactivate_, closeStream_,
 	readStream, setGainMode_, writeSetting_, readSetting_, setAntenna_,
-	writeStream, listAntennas, getFullDuplex, getNumChannels uintptr
+	writeStream, listAntennas, getFullDuplex, getNumChannels,
+	getSettingInfo, argInfoListClear, getGainElementRange, getBandwidthRange uintptr
+
+	getGainElementF func(dev uintptr, dir int32, ch uint64, name string) float64
+	setBandwidthF   func(dev uintptr, dir int32, ch uint64, bw float64) int32
+	hasExt          bool
 
 	setSampleRateF    func(dev uintptr, dir int32, ch uint64, rate float64) int32
 	setFrequencyF     func(dev uintptr, dir int32, ch uint64, hz float64, args uintptr) int32
@@ -179,6 +206,20 @@ func loadLib(override string) (lib, error) {
 	native.RegisterFunc(&c.setFrequencyF, setFreq)
 	native.RegisterFunc(&c.setGainF, setGain)
 	native.RegisterFunc(&c.setGainElementF, setGainEl)
+	// The description side is optional: a library without it still receives and transmits.
+	var getGainEl, setBw uintptr
+	if err := l.Bind([]native.Sym{
+		{Name: "SoapySDRDevice_getSettingInfo", Fn: &c.getSettingInfo, Optional: true},
+		{Name: "SoapySDRArgInfoList_clear", Fn: &c.argInfoListClear, Optional: true},
+		{Name: "SoapySDRDevice_getGainElementRange", Fn: &c.getGainElementRange, Optional: true},
+		{Name: "SoapySDRDevice_getBandwidthRange", Fn: &c.getBandwidthRange, Optional: true},
+		{Name: "SoapySDRDevice_getGainElement", Fn: &getGainEl, Optional: true},
+		{Name: "SoapySDRDevice_setBandwidth", Fn: &setBw, Optional: true},
+	}); err == nil && c.getSettingInfo != 0 && c.getGainElementRange != 0 && getGainEl != 0 && setBw != 0 {
+		native.RegisterFunc(&c.getGainElementF, getGainEl)
+		native.RegisterFunc(&c.setBandwidthF, setBw)
+		c.hasExt = true
+	}
 	if setCorr != 0 {
 		native.RegisterFunc(&c.setFreqCorrF, setCorr)
 		c.hasFreqCorrection = true
@@ -461,3 +502,130 @@ func (w *cWriter) write(buf []complex64, flags int32, timeoutUs int) int32 {
 
 // LibSpec describes the native library of this driver (its file names per operating system), for the diagnostics.
 func LibSpec() native.Spec { return libSpec }
+
+// ---- the description side (extLib) ----
+
+func dirOf(tx bool) uintptr {
+	if tx {
+		return dirTX
+	}
+	return dirRX
+}
+
+func (c *cLib) ext() bool { return c.hasExt }
+
+// SoapySDRArgInfo on 64-bit: 5 char* (key, value, name, description, units), int type (+4 padding), SoapySDRRange range
+// (3 doubles), size_t numOptions, char **options, char **optionNames. 96 bytes.
+type argInfo struct {
+	key, value, name, desc, units uintptr
+	kind                          int32
+	_                             int32
+	min, max, step                float64
+	numOptions                    uintptr
+	options, optionNames          uintptr
+}
+
+func strList(p, n uintptr) []string {
+	out := make([]string, 0, n)
+	for i := uintptr(0); i < n; i++ {
+		out = append(out, native.GoString(*(*uintptr)(native.Ptr(p + i*8)), maxText))
+	}
+	return out
+}
+
+func (c *cLib) settingInfos(h handle) []settingInfo {
+	if !c.hasExt {
+		return nil
+	}
+	n := native.Out(new(uintptr))
+	p := native.Call(c.getSettingInfo, uintptr(h), uintptr(unsafe.Pointer(n)))
+	if p == 0 {
+		return nil
+	}
+	defer native.Call(c.argInfoListClear, p, *n)
+	out := make([]settingInfo, 0, *n)
+	for i := uintptr(0); i < *n; i++ {
+		a := (*argInfo)(native.Ptr(p + i*unsafe.Sizeof(argInfo{})))
+		si := settingInfo{key: native.GoString(a.key, maxText), value: native.GoString(a.value, maxText),
+			name: native.GoString(a.name, maxText), desc: native.GoString(a.desc, maxText),
+			units: native.GoString(a.units, maxText), kind: int(a.kind), min: a.min, max: a.max, step: a.step}
+		if a.numOptions > 0 && a.options != 0 {
+			si.options = strList(a.options, a.numOptions)
+			if a.optionNames != 0 {
+				si.optionNames = strList(a.optionNames, a.numOptions)
+			}
+		}
+		out = append(out, si)
+	}
+	return out
+}
+
+func (c *cLib) gainElementNames(h handle, tx bool) []string {
+	n := native.Out(new(uintptr))
+	p := native.Call(c.listGains, uintptr(h), dirOf(tx), 0, uintptr(unsafe.Pointer(n)))
+	if p == 0 {
+		return nil
+	}
+	out := strList(p, *n)
+	holder := native.Out(new(uintptr))
+	*holder = p
+	native.Call(c.stringsClear, uintptr(unsafe.Pointer(holder)), *n)
+	return out
+}
+
+// gainElementRange: SoapySDRDevice_getGainElementRange returns a 24-byte SoapySDRRange by value, which both the
+// Windows x64 and the System V ABI pass as a hidden first pointer argument.
+func (c *cLib) gainElementRange(h handle, tx bool, name string) (float64, float64, float64) {
+	if !c.hasExt {
+		return 0, 0, 0
+	}
+	var r [3]float64
+	s := native.CString(name)
+	native.Call(c.getGainElementRange, uintptr(unsafe.Pointer(&r[0])), uintptr(h), dirOf(tx), 0, uintptr(unsafe.Pointer(&s[0])))
+	runtime.KeepAlive(&r)
+	return r[0], r[1], r[2]
+}
+
+func (c *cLib) gainElementValue(h handle, tx bool, name string) float64 {
+	if !c.hasExt {
+		return 0
+	}
+	return c.getGainElementF(uintptr(h), int32(dirOf(tx)), 0, name)
+}
+
+func (c *cLib) setGainElementDir(h handle, tx bool, name string, db float64) int32 {
+	return c.setGainElementF(uintptr(h), int32(dirOf(tx)), 0, name, db)
+}
+
+func (c *cLib) antennaNames(h handle, tx bool) []string {
+	n := native.Out(new(uintptr))
+	p := native.Call(c.listAntennas, uintptr(h), dirOf(tx), 0, uintptr(unsafe.Pointer(n)))
+	if p == 0 {
+		return nil
+	}
+	out := strList(p, *n)
+	holder := native.Out(new(uintptr))
+	*holder = p
+	native.Call(c.stringsClear, uintptr(unsafe.Pointer(holder)), *n)
+	return out
+}
+
+func (c *cLib) bandwidthRanges(h handle, tx bool) [][3]float64 {
+	if !c.hasExt {
+		return nil
+	}
+	n := native.Out(new(uintptr))
+	p := native.Call(c.getBandwidthRange, uintptr(h), dirOf(tx), 0, uintptr(unsafe.Pointer(n)))
+	if p == 0 || *n == 0 {
+		return nil
+	}
+	defer native.Call(c.free, p)
+	return append([][3]float64(nil), unsafe.Slice((*[3]float64)(native.Ptr(p)), *n)...)
+}
+
+func (c *cLib) setBandwidth(h handle, tx bool, hz float64) int32 {
+	if !c.hasExt {
+		return errNotSupp
+	}
+	return c.setBandwidthF(uintptr(h), int32(dirOf(tx)), 0, hz)
+}

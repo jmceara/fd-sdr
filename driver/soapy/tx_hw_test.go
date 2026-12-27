@@ -336,3 +336,29 @@ func join(v []string) string {
 	}
 	return o
 }
+
+// TestHW_DescribeRadio prints everything the radio offers through driver.Configurable (FD_SOAPY_ARGS selects it).
+func TestHW_DescribeRadio(t *testing.T) {
+	d, err := Open(Options{LibPath: os.Getenv("FD_SOAPY_LIB"), Args: envOr("FD_SOAPY_ARGS", "driver=lime")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for _, tx := range []bool{false, true} {
+		ge, err := d.GainElements(tx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range ge {
+			t.Logf("gain tx=%v %-4s %.1f..%.1f step %.1f now %.1f", tx, g.Name, g.Min, g.Max, g.Step, g.Value)
+		}
+		t.Logf("antennas tx=%v %v  bandwidth %+v", tx, d.AntennaPorts(tx), d.BandwidthRanges(tx))
+	}
+	st, err := d.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range st {
+		t.Logf("setting %s (%s) kind %d = %q range %v %.1f..%.1f options %v", s.Key, s.Name, s.Kind, s.Value, s.HasRange, s.Min, s.Max, s.Options)
+	}
+}
