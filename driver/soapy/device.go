@@ -257,8 +257,10 @@ func (d *Device) SetCenter(hz int64) error {
 	if !d.direct && d.fmax > 0 && (float64(hz) < d.fmin || float64(hz) > d.fmax) {
 		return fmt.Errorf("soapy: %d Hz outside %.0f–%.0f Hz", hz, d.fmin, d.fmax)
 	}
-	if code := d.lib.setFrequency(d.h, float64(hz)); code != 0 {
-		return d.codeErr("setFrequency", code)
+	if !d.tx.paused { // Otherwise it would move the transmission; the receiver goes there when it returns.
+		if code := d.lib.setFrequency(d.h, float64(hz)); code != 0 {
+			return d.codeErr("setFrequency", code)
+		}
 	}
 	d.center.Store(hz)
 	d.gen.Add(1)
@@ -289,6 +291,9 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 	defer d.mu.Unlock()
 	if err := d.check(); err != nil {
 		return err
+	}
+	if d.tx.paused {
+		return fmt.Errorf("%w: the radio is transmitting", driver.ErrBusy)
 	}
 	switch g.Mode {
 	case driver.GainAuto:
@@ -515,6 +520,7 @@ type stream struct {
 	seq     uint64
 	lastGen uint64
 
+	reading   sync.Mutex // held for each block, and while the stream is stopped and started again
 	overflows atomic.Uint64
 	err       atomic.Pointer[error]
 	cancel    context.CancelFunc
@@ -534,6 +540,8 @@ func (s *stream) run(ctx context.Context) {
 
 // step reads one block; false ends the stream. Allocation-free.
 func (s *stream) step() bool {
+	s.reading.Lock()
+	defer s.reading.Unlock()
 	bps := s.format.BytesPerSample()
 	b := s.pool.Get()
 	n := s.rd.read(b.Samples, bps, readTimeoutUs)

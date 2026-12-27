@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,25 +148,54 @@ func TestTxNeedsARateAndRefusesASecondStart(t *testing.T) {
 	}
 }
 
-func TestTxHalfDuplexRefusesWhileReceiving(t *testing.T) {
+func TestTxHalfDuplexTakesTurnsWithTheReceiver(t *testing.T) {
 	m := newMock()
 	d := openTx(t, m)
-	_ = d.SetTxRate(2e6)
+	_ = d.SetCenter(100_000_000)
 	if err := d.Start(context.Background(), releaseSink{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.StartTx(context.Background(), endless{}); !errors.Is(err, driver.ErrBusy) {
-		t.Errorf("half duplex: %v", err)
-	}
-	m2 := newMock()
-	m2.fullDuplex = true
-	d2 := openTx(t, m2)
-	_ = d2.SetTxRate(2e6)
-	if err := d2.Start(context.Background(), releaseSink{}); err != nil {
+	m.reset()
+	if err := errors.Join(d.SetTxRate(2e6), d.SetTxCenter(7_040_000), d.SetTxGain(10)); err != nil {
 		t.Fatal(err)
 	}
-	if err := d2.StartTx(context.Background(), endless{}); err != nil {
-		t.Errorf("full duplex: %v", err)
+	if log := m.log(); slices.ContainsFunc(log, func(c string) bool { return strings.HasPrefix(c, "tx") && c != "txrange" }) {
+		t.Errorf("the transmitter was set under the receiver: %v", log)
+	}
+	if err := d.StartTx(context.Background(), endless{}); err != nil {
+		t.Fatal(err)
+	}
+	log := m.log()
+	order := []string{"deactivate", "txrate 2000000", "txfreq 7040000", "txgain 10.0", "txsetup", "activate"}
+	at := -1
+	for _, want := range order {
+		next := slices.Index(log[at+1:], want)
+		if next < 0 {
+			t.Fatalf("no %q after call %d: %v", want, at, log)
+		}
+		at += next + 1
+	}
+	// The receiver may ask for another frequency, but it must not move the transmission.
+	m.reset()
+	if err := d.SetCenter(101_000_000); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetGain(driver.GainSpec{Mode: driver.GainDB, DB: 20}); !errors.Is(err, driver.ErrBusy) {
+		t.Errorf("gain of the receiver while it transmits: %v", err)
+	}
+	if log := m.log(); len(log) != 0 {
+		t.Errorf("the radio was changed while it transmitted: %v", log)
+	}
+	if err := d.StopTx(); err != nil {
+		t.Fatal(err)
+	}
+	log = m.log()
+	silent, back := slices.Index(log, "txgain 0.0"), slices.Index(log, "activate")
+	if silent < 0 || back < silent || !slices.ContainsFunc(log, func(c string) bool { return strings.Contains(c, "101000000") }) {
+		t.Errorf("the receiver did not return, silent and to its new frequency: %v", log)
+	}
+	if err := d.Err(); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -211,5 +241,44 @@ func TestCloseStopsATransmission(t *testing.T) {
 	case <-d.tx.done:
 	default:
 		t.Fatal("the transmission still runs after Close")
+	}
+}
+
+// A LimeSDR sends a second transmission beside the receiver only if the receive stream stops in between.
+func TestTxRefreshesTheReceiverOfALime(t *testing.T) {
+	for _, c := range []struct {
+		id   string
+		want int
+	}{{"soapy:driver=lime,serial=1", 1}, {"soapy:driver=plutosdr", 0}} {
+		m := newMock()
+		m.fullDuplex = true
+		d := openTx(t, m)
+		d.info.ID = c.id
+		if err := d.Start(context.Background(), releaseSink{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = d.SetTxRate(2e6)
+		m.reset()
+		if err := d.StartTx(context.Background(), &txSrc{left: 20_000}); err != nil {
+			t.Fatal(err)
+		}
+		waitTx(t, d)
+		log := m.log()
+		at := slices.Index(log, "closestream")
+		if at < 0 {
+			t.Fatalf("%s: %v", c.id, log)
+		}
+		again := 0
+		for i := at; i+1 < len(log); i++ {
+			if log[i] == "deactivate" && log[i+1] == "activate" {
+				again++
+			}
+		}
+		if again != c.want {
+			t.Errorf("%s: the receiver started again %d times, want %d: %v", c.id, again, c.want, log)
+		}
+		if err := d.Err(); err != nil {
+			t.Error(err)
+		}
 	}
 }

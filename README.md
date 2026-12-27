@@ -24,13 +24,15 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | Package | What it does |
 |---|---|
 | `driver` | `Device`, `Sink`, `Block` and `Pool` interfaces, sample formats, errors |
-| `driver/rtlsdr`, `driver/airspy`, `driver/airspyhf`, `driver/soapy` | RTL-SDR, Airspy R2/Mini, Airspy HF+ and SoapySDR (with antenna, gain per stage and module settings); libraries loaded at run time |
+| `driver/rtlsdr`, `driver/airspy`, `driver/airspyhf`, `driver/soapy` | RTL-SDR, Airspy R2/Mini, Airspy HF+ and SoapySDR (with antenna, gain per stage and module settings; transmission with HackRF, LimeSDR and PlutoSDR); libraries loaded at run time |
 | `driver/rtltcp` | pure-Go `rtl_tcp` client with reconnection |
 | `driver/spyserver` | pure-Go SpyServer client (decimation, read-only mode, reconnection) |
 | `driver/sdrpp` | pure-Go client of an SDR++ server (`sdrpp --server`), with reconnection |
 | `driver/kiwisdr` | pure-Go client of a KiwiSDR shortwave receiver (I/Q of one of its channels), with reconnection |
 | `driver/remote`, `driver/remote/registry` | one address opens any remote receiver (`rtl_tcp://`, `spyserver://`, `soapy://remote=`, `sdrpp://`, `kiwisdr://`): parsing, credential masking, a connection test that measures the link, and a slow-network judge |
 | `driver/iqfile` | IQ file replay and recording, with a JSON sidecar |
+| `driver/txguard` | safety policy of a transmitter: allowed bands, ceilings of gain and amplitude, time limits |
+| `txkit`, `cwrx` | samples to transmit (carrier, tone, Morse, tone sequences) and a Morse receiver |
 | `driver/fake` | synthetic source for tests |
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
 | `eeprom` | renames a dongle (serial, optionally manufacturer and product) with the external `rtl_eeprom`: tool discovery, free check, EEPROM backup, typed confirmation, read-back and a ready-made HTTP interface ([page](docs/en/eeprom.md)) |
@@ -62,6 +64,7 @@ go test ./...                                     # no radio needed
 | `sdrprobe -doctor -json` | The same report as JSON (it shows dongle serial numbers: check before pasting it in public). |
 | `sdrprobe -lib <file or folder>` | Use a library that is not in the usual places. |
 | `sdrprobe -h`, `iqrec -h`, `adsbprobe -h` | Every option, with examples. |
+| `txprobe -h` | Tries a transmitter. Dry run by default: it transmits only with `-enable`, a band, a frequency and a gain. |
 
 The same report is in Go as the package `diag` (`diag.Run`), for a host application that wants to offer it.
 

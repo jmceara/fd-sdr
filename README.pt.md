@@ -24,13 +24,15 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | Pacote | O que faz |
 |---|---|
 | `driver` | interfaces `Device`, `Sink`, `Block` e `Pool`, formatos de amostra, erros |
-| `driver/rtlsdr`, `driver/airspy`, `driver/airspyhf`, `driver/soapy` | RTL-SDR, Airspy R2/Mini, Airspy HF+ e SoapySDR (com antena, ganho por estágio e ajustes do módulo); bibliotecas carregadas em execução |
+| `driver/rtlsdr`, `driver/airspy`, `driver/airspyhf`, `driver/soapy` | RTL-SDR, Airspy R2/Mini, Airspy HF+ e SoapySDR (com antena, ganho por estágio e ajustes do módulo; transmissão com HackRF, LimeSDR e PlutoSDR); bibliotecas carregadas em execução |
 | `driver/rtltcp` | cliente `rtl_tcp` em Go puro, com reconexão |
 | `driver/spyserver` | cliente SpyServer em Go puro (decimação, modo somente leitura, reconexão) |
 | `driver/sdrpp` | cliente em Go puro de um servidor SDR++ (`sdrpp --server`), com reconexão |
 | `driver/kiwisdr` | cliente em Go puro de um receptor de ondas curtas KiwiSDR (I/Q de um dos canais dele), com reconexão |
 | `driver/remote`, `driver/remote/registry` | um endereço abre qualquer receptor remoto (`rtl_tcp://`, `spyserver://`, `soapy://remote=`, `sdrpp://`, `kiwisdr://`): leitura do endereço, mascaramento de credenciais, teste de conexão que mede o enlace e avaliação de rede lenta |
 | `driver/iqfile` | reprodução e gravação de arquivos IQ, com um JSON ao lado |
+| `driver/txguard` | política de segurança de um transmissor: faixas permitidas, tetos de ganho e de amplitude, limites de tempo |
+| `txkit`, `cwrx` | amostras para transmitir (portadora, tom, Morse, sequências de tons) e um receptor de Morse |
 | `driver/fake` | fonte sintética para testes |
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `eeprom` | renomeia um dongle (serial e, se quiser, fabricante e produto) com o `rtl_eeprom` externo: acha a ferramenta, confere se o dongle está livre, faz cópia do EEPROM, exige confirmação digitada, relê o que gravou e traz a interface HTTP pronta ([página](docs/pt/eeprom.md)) |
@@ -62,6 +64,7 @@ go test ./...                                     # não precisa de rádio
 | `sdrprobe -doctor -json` | O mesmo relatório em JSON (traz números de série: confira antes de colar em público). |
 | `sdrprobe -lib <arquivo ou pasta>` | Usa uma biblioteca que não está nos lugares usuais. |
 | `sdrprobe -h`, `iqrec -h`, `adsbprobe -h` | Todas as opções, com exemplos. |
+| `txprobe -h` | Experimenta um transmissor. Por padrão só simula: transmite apenas com `-enable`, faixa, frequência e ganho. |
 
 O mesmo relatório existe em Go como o pacote `diag` (`diag.Run`), para uma aplicação hospedeira que queira oferecê-lo.
 

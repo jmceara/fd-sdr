@@ -8,6 +8,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +35,10 @@ type txState struct {
 	probed     bool
 
 	rate    int
+	center  int64              // the last ones asked for, to give them again to a radio that shares them
+	gain    float64            // with its receiver
+	stages  map[string]float64 // set after gain
+	paused  bool               // the receiver waits for a transmission
 	running bool
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -98,9 +103,14 @@ func (d *Device) SetTxCenter(hz int64) error {
 	if float64(hz) < d.tx.fmin || float64(hz) > d.tx.fmax {
 		return fmt.Errorf("soapy: %d Hz outside the transmit range %.0f-%.0f Hz", hz, d.tx.fmin, d.tx.fmax)
 	}
+	if d.sharesWithRx() {
+		d.tx.center = hz
+		return nil
+	}
 	if code := d.lib.txSetFrequency(d.h, float64(hz)); code != 0 {
 		return d.codeErr("setFrequency(TX)", code)
 	}
+	d.tx.center = hz
 	return nil
 }
 
@@ -113,6 +123,10 @@ func (d *Device) SetTxRate(rate int) error {
 	}
 	if d.tx.running {
 		return fmt.Errorf("%w: stop the transmission before changing the rate", driver.ErrBusy)
+	}
+	if d.sharesWithRx() {
+		d.tx.rate = rate
+		return nil
 	}
 	if code := d.lib.txSetSampleRate(d.h, float64(rate)); code != 0 {
 		return d.codeErr("setSampleRate(TX)", code)
@@ -128,9 +142,12 @@ func (d *Device) SetTxGain(db float64) error {
 	if err := d.txCheck(); err != nil {
 		return err
 	}
-	if code := d.lib.txSetGain(d.h, db); code != 0 {
-		return d.codeErr("setGain(TX)", code)
+	if !d.sharesWithRx() {
+		if code := d.lib.txSetGain(d.h, db); code != 0 {
+			return d.codeErr("setGain(TX)", code)
+		}
 	}
+	d.tx.gain, d.tx.stages = db, nil
 	return nil
 }
 
@@ -157,19 +174,25 @@ func (d *Device) StartTx(ctx context.Context, src driver.TxSource) error {
 	if d.tx.running {
 		return driver.ErrBusy
 	}
-	if d.started && !d.tx.fullDuplex {
-		return fmt.Errorf("%w: this radio cannot receive and transmit at once; stop the receiver first", driver.ErrBusy)
-	}
 	if d.tx.rate == 0 {
 		return errors.New("soapy: set the transmit rate before StartTx")
 	}
+	resume := func() {}
+	if d.started && !d.tx.fullDuplex {
+		var err error
+		if resume, err = d.pauseRx(); err != nil {
+			return err
+		}
+	}
 	st, msg := d.lib.txSetupStream(d.h)
 	if st == 0 {
+		resume()
 		return fmt.Errorf("soapy: setupStream(TX): %s", msg)
 	}
 	w := d.lib.newWriter(d.h, st)
 	if code := d.lib.activate(d.h, st); code != 0 {
 		d.lib.closeStream(d.h, st)
+		resume()
 		return d.codeErr("activateStream(TX)", code)
 	}
 	d.tx.samples.Store(0)
@@ -178,11 +201,11 @@ func (d *Device) StartTx(ctx context.Context, src driver.TxSource) error {
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	d.tx.cancel, d.tx.done, d.tx.running = cancel, done, true
-	go d.txRun(cctx, src, w, st, done)
+	go d.txRun(cctx, src, w, st, done, resume)
 	return nil
 }
 
-func (d *Device) txRun(ctx context.Context, src driver.TxSource, w writer, st uintptr, done chan struct{}) {
+func (d *Device) txRun(ctx context.Context, src driver.TxSource, w writer, st uintptr, done chan struct{}, resume func()) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	buf := make([]complex64, txBlockSamples)
@@ -231,6 +254,10 @@ loop:
 	}
 	d.lib.deactivate(d.h, st)
 	d.lib.closeStream(d.h, st)
+	d.mu.Lock()
+	resume()
+	d.mu.Unlock()
+	d.refreshRx()
 	if runErr != nil {
 		d.tx.err.Store(&runErr)
 	}
@@ -238,6 +265,86 @@ loop:
 	d.tx.running = false
 	d.mu.Unlock()
 	close(done)
+}
+
+// sharesWithRx tells whether the receiver is using the tuner that the transmitter also needs. What is set
+// meanwhile waits for StartTx, which gives it to the radio. Called with d.mu held.
+func (d *Device) sharesWithRx() bool { return d.started && !d.tx.fullDuplex && !d.tx.running }
+
+// pauseRx stops the receive stream of a radio that cannot do both at once, and gives what starts it again.
+// Such a radio has one tuner for both directions, so each one gets its frequency and rate when its turn comes.
+// Meanwhile the receiver gets no blocks; a gap in Seq tells it. Both are called with d.mu held.
+func (d *Device) pauseRx() (resume func(), err error) {
+	s := d.st
+	s.reading.Lock()
+	d.tx.paused = true
+	d.lib.deactivate(d.h, s.handle)
+	resume = func() {
+		defer s.reading.Unlock()
+		d.tx.paused = false
+		// The transmitter is silent before the receiver takes the radio back.
+		d.lib.txSetGain(d.h, 0)
+		d.lib.setSampleRate(d.h, float64(s.rate))
+		d.lib.setFrequency(d.h, float64(d.center.Load()))
+		if code := d.lib.activate(d.h, s.handle); code != 0 {
+			err := fmt.Errorf("%w: the receiver did not start again after a transmission: %v", driver.ErrLost, d.codeErr("activateStream", code))
+			s.err.CompareAndSwap(nil, &err)
+			s.cancel()
+		}
+		s.seq++
+	}
+	for _, step := range []struct {
+		name string
+		code int32
+	}{
+		{"setSampleRate(TX)", d.lib.txSetSampleRate(d.h, float64(d.tx.rate))},
+		{"setFrequency(TX)", d.lib.txSetFrequency(d.h, float64(d.tx.center))},
+		{"setGain(TX)", d.lib.txSetGain(d.h, d.tx.gain)},
+	} {
+		if step.code != 0 {
+			resume()
+			return nil, d.codeErr(step.name, step.code)
+		}
+	}
+	if e, err := d.extLib(); err == nil {
+		for name, db := range d.tx.stages {
+			if code := e.setGainElementDir(d.h, true, name, db); code != 0 {
+				resume()
+				return nil, d.codeErr("setGainElement(TX) "+name, code)
+			}
+		}
+	}
+	return resume, nil
+}
+
+// refreshRx stops and starts the receive stream after a transmission. The library of the LimeSDR only empties
+// the queues of the radio when both directions are stopped: with the receiver running, the first transmission
+// goes out and the next one stays in the queue. The receiver loses some milliseconds, and a gap in Seq tells it.
+func (d *Device) refreshRx() {
+	if !strings.Contains(d.info.ID, "driver=lime") {
+		return
+	}
+	d.mu.Lock()
+	s := d.st
+	d.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.reading.Lock()
+	defer s.reading.Unlock()
+	select {
+	case <-s.done:
+		return
+	default:
+	}
+	d.lib.deactivate(d.h, s.handle)
+	if code := d.lib.activate(d.h, s.handle); code != 0 {
+		err := fmt.Errorf("%w: the receiver did not start again after a transmission: %v", driver.ErrLost, d.codeErr("activateStream", code))
+		s.err.CompareAndSwap(nil, &err)
+		s.cancel()
+		return
+	}
+	s.seq++
 }
 
 func (t *txState) write(w writer, b []complex64, flags int32) int32 {

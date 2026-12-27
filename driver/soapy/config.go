@@ -91,8 +91,19 @@ func (d *Device) SetGainElement(tx bool, name string, db float64) error {
 	if err != nil {
 		return err
 	}
-	if code := e.setGainElementDir(d.h, tx, name, db); code != 0 {
-		return d.codeErr("setGainElement "+name, code)
+	if !tx && d.tx.paused {
+		return fmt.Errorf("%w: the radio is transmitting", driver.ErrBusy)
+	}
+	if !tx || !d.sharesWithRx() {
+		if code := e.setGainElementDir(d.h, tx, name, db); code != 0 {
+			return d.codeErr("setGainElement "+name, code)
+		}
+	}
+	if tx {
+		if d.tx.stages == nil {
+			d.tx.stages = map[string]float64{}
+		}
+		d.tx.stages[name] = db
 	}
 	return nil
 }
