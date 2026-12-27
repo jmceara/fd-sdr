@@ -9,19 +9,9 @@ import (
 	"github.com/jmceara/fd-sdr/driver"
 )
 
-// Owners used across the products. Any string is accepted.
-const (
-	OwnerAirband    = "airband"
-	OwnerADSB       = "adsb"
-	OwnerDump1090   = "dump1090"
-	OwnerRTLAirband = "rtl_airband-plugin"
-	OwnerRFScan     = "rfscan"
-)
-
-// ExternalClaim declares a unit an external program uses, so the native
-// receiver never opens it. The host builds these from its dump1090 /
-// rtl_airband reservations (index 0 = dump1090, 1 = rtl_airband) and passes
-// them in: this module never imports the host.
+// ExternalClaim declares a unit an external program uses, so the manager never
+// opens it. The host application builds these from what it knows of the other
+// programs on the computer; an owner is any string.
 type ExternalClaim struct {
 	Driver string // "rtlsdr" when empty
 	Serial string // match by serial when set …

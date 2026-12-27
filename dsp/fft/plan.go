@@ -1,4 +1,4 @@
-// Package fft is the complex64 FFT of the airband receiver: Stockham
+// Package fft is the complex64 FFT of a multichannel receiver: Stockham
 // autosort, radix-4 stages with one radix-2 stage when log2(N) is odd,
 // precomputed twiddles shared through a process-wide cache, and a real-input
 // transform built on the complex one. Complex128 libraries (gonum) double the

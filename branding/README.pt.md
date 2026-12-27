@@ -10,7 +10,7 @@ A marca é um pulso de sinal que termina num ponto laranja, sobre ameixa; no nom
 
 | Lugar | Desta pasta | Para |
 |---|---|---|
-| Ícone dos executáveis do Windows | `app/app.ico` | `cmd/{sdrprobe,iqrec,adsbprobe}/winres/icon.ico` |
+| Ícone dos executáveis do Windows | `app/app.ico` | `cmd/{sdrprobe,iqrec}/winres/icon.ico` |
 | Alto do README | `svg/logo-on-light.svg`, `svg/logo-on-dark.svg` | `README.md`, `README.pt.md` |
 
 Um lugar que passa a usar ou deixa de usar uma imagem muda esta tabela na mesma mudança.

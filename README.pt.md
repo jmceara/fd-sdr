@@ -38,9 +38,9 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `eeprom` | renomeia um dongle (serial e, se quiser, fabricante e produto) com o `rtl_eeprom` externo: acha a ferramenta, confere se o dongle está livre, faz cópia do EEPROM, exige confirmação digitada, relê o que gravou e traz a interface HTTP pronta ([página](docs/pt/eeprom.md)) |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
 | `autogain` | ganho inteligente de receptores de 8 bits: move a tabela de ganhos conforme a saturação e o piso de ruído |
-| `adsb` | receptor Mode S / ADS-B em 1090 MHz: amostras IQ em quadros com marca de tempo de 12 MHz e nível de sinal ([página](docs/pt/adsb.md)) |
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
 | `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário, os ajustes de nível, o filtro de período de uma página de contadores, a moldura de uma página de configurações e a aparência da página (temas, layouts, densidade, seguidos de uma página hospedeira) ([contrato](docs/pt/plotkit.md)) |
+| `rx` | processamento no caminho de recepção de qualquer dispositivo: remoção do nível DC e balanço de I/Q ([página](docs/pt/drivers.md#nível-dc-e-balanço-de-iq-rx)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
 
 ## Primeiros comandos
@@ -50,7 +50,6 @@ go run ./cmd/sdrprobe -list                       # receptores encontrados neste
 go run ./cmd/sdrprobe -doctor                     # por que nenhum dongle aparece: biblioteca, driver USB, regras de acesso
 go run ./cmd/sdrprobe -freq 125 -seconds 10       # lê 10 s do primeiro RTL-SDR
 go run ./cmd/iqrec -freq 125 -seconds 5 -out captura.cu8
-go run ./cmd/adsbprobe -beast :30005                 # ADS-B: estatísticas na tela, mensagens por TCP
 go test ./...                                     # não precisa de rádio
 ```
 
@@ -63,7 +62,7 @@ go test ./...                                     # não precisa de rádio
 | `sdrprobe -doctor -v` | Mostra também todos os lugares procurados para a biblioteca e o ambiente. |
 | `sdrprobe -doctor -json` | O mesmo relatório em JSON (traz números de série: confira antes de colar em público). |
 | `sdrprobe -lib <arquivo ou pasta>` | Usa uma biblioteca que não está nos lugares usuais. |
-| `sdrprobe -h`, `iqrec -h`, `adsbprobe -h` | Todas as opções, com exemplos. |
+| `sdrprobe -h`, `iqrec -h` | Todas as opções, com exemplos. |
 | `txprobe -h` | Experimenta um transmissor. Por padrão só simula: transmite apenas com `-enable`, faixa, frequência e ganho. |
 
 O mesmo relatório existe em Go como o pacote `diag` (`diag.Run`), para uma aplicação hospedeira que queira oferecê-lo.
@@ -81,8 +80,7 @@ receptor importa o outro; a aplicação hospedeira liga os dois. Programas separ
 |---|---|
 | [Primeiros passos](docs/pt/primeiros-passos.md) | usar a biblioteca em um programa, primeiras amostras |
 | [Drivers e bibliotecas nativas](docs/pt/drivers.md) | instalação por sistema, ordem de busca, comportamento de cada driver |
-| [Ferramentas de linha de comando](docs/pt/ferramentas.md) | `sdrprobe`, `iqrec` e `adsbprobe` |
-| [Receptor ADS-B](docs/pt/adsb.md) | o demodulador de 1090 MHz: como funciona, o que ele encontra |
+| [Ferramentas de linha de comando](docs/pt/ferramentas.md) | `sdrprobe` e `iqrec` |
 | [Servir um dongle](docs/pt/serve.md) | servidores rtl_tcp e SpyServer sobre um dongle compartilhado |
 | [Renomear um dongle](docs/pt/eeprom.md) | o serial no EEPROM: por quê, os riscos, as proteções, a interface HTTP |
 | [Kit de plotagem](docs/pt/plotkit.md) | espectro e cascata para uma interface web |

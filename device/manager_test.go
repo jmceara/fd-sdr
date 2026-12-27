@@ -25,6 +25,8 @@ type fakeSource struct {
 	onList   func(n int) // called with the list count (outside mu)
 }
 
+const ownerA, ownerB, ownerC, ownerD = "first", "second", "external", "other"
+
 func (s *fakeSource) Driver() string { return "fake" }
 
 func (s *fakeSource) List(context.Context) ([]driver.Info, error) {
@@ -154,7 +156,7 @@ func TestDiscover_AddLoseAndReturn(t *testing.T) {
 	if e := drain(ev); len(e) != 1 || e[0].Kind != KindState || e[0].Prev != Detected || e[0].State != Lost {
 		t.Fatalf("events %+v", e)
 	}
-	if _, err := m.Claim(context.Background(), "fake:A", OwnerAirband); !errors.Is(err, driver.ErrNotFound) {
+	if _, err := m.Claim(context.Background(), "fake:A", ownerA); !errors.Is(err, driver.ErrNotFound) {
 		t.Fatalf("claim of a lost unit: %v", err)
 	}
 
@@ -179,20 +181,20 @@ func TestClaim_ConflictingOwners(t *testing.T) {
 	m, _, _ := newManager(t, src)
 	m.Discover(context.Background())
 	ctx := context.Background()
-	if _, err := m.Claim(ctx, "fake:nope", OwnerAirband); !errors.Is(err, driver.ErrNotFound) {
+	if _, err := m.Claim(ctx, "fake:nope", ownerA); !errors.Is(err, driver.ErrNotFound) {
 		t.Fatalf("unknown key: %v", err)
 	}
-	l, err := m.Claim(ctx, "fake:A", OwnerAirband)
+	l, err := m.Claim(ctx, "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state(t, m, "fake:A") != Running || l.Owner() != OwnerAirband || l.Key() != "fake:A" {
+	if state(t, m, "fake:A") != Running || l.Owner() != ownerA || l.Key() != "fake:A" {
 		t.Fatal("lease not running")
 	}
-	if _, err := m.Claim(ctx, "fake:A", OwnerADSB); !errors.Is(err, driver.ErrBusy) || !strings.Contains(err.Error(), "airband") {
+	if _, err := m.Claim(ctx, "fake:A", ownerB); !errors.Is(err, driver.ErrBusy) || !strings.Contains(err.Error(), "first") {
 		t.Fatalf("second owner: %v", err)
 	}
-	if again, err := m.Claim(ctx, "fake:A", OwnerAirband); err != nil || again != l {
+	if again, err := m.Claim(ctx, "fake:A", ownerA); err != nil || again != l {
 		t.Fatalf("same owner should get the same lease: %v", err)
 	}
 	if err := l.Close(); err != nil {
@@ -204,7 +206,7 @@ func TestClaim_ConflictingOwners(t *testing.T) {
 	if err := l.SetCenter(1); err == nil {
 		t.Fatal("closed lease accepted a command")
 	}
-	l2, err := m.Claim(ctx, "fake:A", OwnerADSB)
+	l2, err := m.Claim(ctx, "fake:A", ownerB)
 	if err != nil {
 		t.Fatalf("after release: %v", err)
 	}
@@ -215,14 +217,14 @@ func TestExternalOwner_BlocksClaimAndConflicts(t *testing.T) {
 	src := &fakeSource{}
 	src.set(unit("A"), unit("B"))
 	m, ev, _ := newManager(t, src)
-	m.SetExternal([]ExternalClaim{{Driver: "fake", Index: 0, Owner: OwnerDump1090}, {Driver: "fake", Serial: "B", Index: -1, Owner: OwnerRTLAirband}})
+	m.SetExternal([]ExternalClaim{{Driver: "fake", Index: 0, Owner: ownerC}, {Driver: "fake", Serial: "B", Index: -1, Owner: ownerD}})
 	m.Discover(context.Background())
-	for key, owner := range map[string]string{"fake:A": OwnerDump1090, "fake:B": OwnerRTLAirband} {
+	for key, owner := range map[string]string{"fake:A": ownerC, "fake:B": ownerD} {
 		e, _ := m.Get(key)
 		if e.State != Busy || !e.External || e.Owner != owner {
 			t.Fatalf("%s %+v", key, e)
 		}
-		if _, err := m.Claim(context.Background(), key, OwnerAirband); !errors.Is(err, driver.ErrBusy) || !strings.Contains(err.Error(), owner) {
+		if _, err := m.Claim(context.Background(), key, ownerA); !errors.Is(err, driver.ErrBusy) || !strings.Contains(err.Error(), owner) {
 			t.Fatalf("%s claim: %v", key, err)
 		}
 	}
@@ -230,15 +232,15 @@ func TestExternalOwner_BlocksClaimAndConflicts(t *testing.T) {
 	if state(t, m, "fake:A") != Detected || state(t, m, "fake:B") != Detected {
 		t.Fatal("dropping the reservations should free both")
 	}
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
 	drain(ev)
-	m.SetExternal([]ExternalClaim{{Index: -1, Driver: "fake", Serial: "A", Owner: OwnerDump1090}})
+	m.SetExternal([]ExternalClaim{{Index: -1, Driver: "fake", Serial: "A", Owner: ownerC}})
 	c := waitFor(t, ev, "conflict", func(e Event) bool { return e.Kind == KindConflict })
-	if c.Key != "fake:A" || c.Owner != OwnerDump1090 || state(t, m, "fake:A") != Running {
+	if c.Key != "fake:A" || c.Owner != ownerC || state(t, m, "fake:A") != Running {
 		t.Fatalf("conflict %+v", c)
 	}
 	// rtlsdr is the default driver of a claim.
@@ -252,7 +254,7 @@ func TestClaim_DriverSaysBusy(t *testing.T) {
 	src.set(unit("A"))
 	m, _, _ := newManager(t, src)
 	m.Discover(context.Background())
-	if _, err := m.Claim(context.Background(), "fake:A", OwnerAirband); !errors.Is(err, driver.ErrBusy) {
+	if _, err := m.Claim(context.Background(), "fake:A", ownerA); !errors.Is(err, driver.ErrBusy) {
 		t.Fatalf("got %v", err)
 	}
 	if e, _ := m.Get("fake:A"); e.State != Busy || e.Err == "" || e.External {
@@ -293,7 +295,7 @@ func TestDuplicateSerials_WarnAndOpenByIndex(t *testing.T) {
 			t.Fatal("the warning repeats on every discovery")
 		}
 	}
-	l, err := m.Claim(context.Background(), "fake:00000001#2", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:00000001#2", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +323,7 @@ func TestLease_ReconnectsAfterLossAndRestoresSettings(t *testing.T) {
 	src.set(unit("A"))
 	m, ev, clk := newManager(t, src)
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +401,7 @@ func TestLease_CloseDuringReconnect(t *testing.T) {
 	m, ev, clk := newManager(t, src)
 	clk.block = true
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +427,7 @@ func TestLease_WaitsGrowWhileTheStreamDoesNotLast(t *testing.T) {
 	src.set(unit("A"))
 	m, ev, clk := newManager(t, src) // its time stands still: no stream ever lasts
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +451,7 @@ func TestLease_NormalEndIsNotALoss(t *testing.T) {
 	src.set(unit("A"))
 	m, ev, _ := newManager(t, src)
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +470,7 @@ func TestDiscover_IgnoresAnUnnamedEntryAtAHeldIndex(t *testing.T) {
 	src.set(unit("A"))
 	m, _, _ := newManager(t, src)
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +561,7 @@ func TestLease_BiasTeeReadBackFollowsTheDevice(t *testing.T) {
 	plain.set(unit("A"))
 	m, _, _ := newManager(t, plain)
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +577,7 @@ func TestLease_BiasTeeReadBackFollowsTheDevice(t *testing.T) {
 	rs.set(unit("B"))
 	m2 := New(Options{Sources: []Source{rs}, clock: &clock{}, seed: 5})
 	m2.Discover(context.Background())
-	l2, err := m2.Claim(context.Background(), "fake:B", OwnerAirband)
+	l2, err := m2.Claim(context.Background(), "fake:B", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +637,7 @@ func TestLease_BlockDurationSurvivesReconnect(t *testing.T) {
 	ev, cancel := m.Subscribe(256)
 	defer cancel()
 	m.Discover(context.Background())
-	l, err := m.Claim(context.Background(), "fake:A", OwnerAirband)
+	l, err := m.Claim(context.Background(), "fake:A", ownerA)
 	if err != nil {
 		t.Fatal(err)
 	}

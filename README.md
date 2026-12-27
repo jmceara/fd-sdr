@@ -38,9 +38,9 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `eeprom` | renames a dongle (serial, optionally manufacturer and product) with the external `rtl_eeprom`: tool discovery, free check, EEPROM backup, typed confirmation, read-back and a ready-made HTTP interface ([page](docs/en/eeprom.md)) |
 | `channelizer` | overlap-save filter bank: many narrow channels from one wide capture |
 | `autogain` | smart gain of 8-bit receivers: steps the gain table from the clipping and the noise floor |
-| `adsb` | Mode S / ADS-B receiver at 1090 MHz: IQ samples to frames with a 12 MHz timestamp and a signal level ([page](docs/en/adsb.md)) |
 | `calib` | a receiver's frequency error measured on a carrier of known frequency, and its slow drift |
 | `plotkit` | the spectrum and waterfall of a web interface: scripts, styles, translations, the binary frame, the level settings, the period filter of a page of counters, the shell of a settings page and the look of the page (themes, layouts, density, followed from a host page) ([contract](docs/en/plotkit.md)) |
+| `rx` | processing on the receive path of any device: DC offset removal and I/Q balance ([page](docs/en/drivers.md#dc-offset-and-iq-balance-rx)) |
 | `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filters, resamplers, AGC, a `complex64` FFT, spectrum frames, SSE2/AVX2/NEON kernels |
 
 ## Quick look
@@ -50,7 +50,6 @@ go run ./cmd/sdrprobe -list                       # receivers found on this comp
 go run ./cmd/sdrprobe -doctor                     # why no dongle is found: library, USB driver, access rules
 go run ./cmd/sdrprobe -freq 125 -seconds 10       # read 10 s from the first RTL-SDR
 go run ./cmd/iqrec -freq 125 -seconds 5 -out capture.cu8
-go run ./cmd/adsbprobe -beast :30005                 # ADS-B: statistics on the screen, messages over TCP
 go test ./...                                     # no radio needed
 ```
 
@@ -63,7 +62,7 @@ go test ./...                                     # no radio needed
 | `sdrprobe -doctor -v` | Also lists every place searched for a library, and the environment. |
 | `sdrprobe -doctor -json` | The same report as JSON (it shows dongle serial numbers: check before pasting it in public). |
 | `sdrprobe -lib <file or folder>` | Use a library that is not in the usual places. |
-| `sdrprobe -h`, `iqrec -h`, `adsbprobe -h` | Every option, with examples. |
+| `sdrprobe -h`, `iqrec -h` | Every option, with examples. |
 | `txprobe -h` | Tries a transmitter. Dry run by default: it transmits only with `-enable`, a band, a frequency and a gain. |
 
 The same report is in Go as the package `diag` (`diag.Run`), for a host application that wants to offer it.
@@ -81,8 +80,7 @@ receiver imports the other; the host application connects them. Separate program
 |---|---|
 | [Getting started](docs/en/getting-started.md) | add the library to a program, first samples |
 | [Drivers and native libraries](docs/en/drivers.md) | installation per system, search order, behaviour of each driver |
-| [Command-line tools](docs/en/tools.md) | `sdrprobe`, `iqrec` and `adsbprobe` |
-| [ADS-B receiver](docs/en/adsb.md) | the 1090 MHz demodulator: how it works, what it finds |
+| [Command-line tools](docs/en/tools.md) | `sdrprobe` and `iqrec` |
 | [Serving a dongle](docs/en/serve.md) | rtl_tcp and SpyServer servers on a shared dongle |
 | [Renaming a dongle](docs/en/eeprom.md) | the serial in the EEPROM: why, the risks, the safeguards, the HTTP interface |
 | [Plot kit](docs/en/plotkit.md) | spectrum and waterfall for a web interface |

@@ -1,6 +1,6 @@
 // Ported from SatWebReceiver crates/swr-dsp/src/fft/mod.rs (relicensed under Apache-2.0 by its author).
 
-// Package spectrum computes the spectrum frames of the airband UI: windowed
+// Package spectrum computes the spectrum frames of a receiver interface: windowed
 // FFT of the most recent Size samples at frame instants Stride samples apart,
 // power P = |X|²/(Σw)² in dBFS (floor −200), FFT-shifted (index N/2 = 0 Hz),
 // linear averaging (block/exponential), median noise floor, 8-bit

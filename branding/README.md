@@ -10,7 +10,7 @@ The mark is a signal pulse that ends in an orange dot, on plum; in the name, the
 
 | Place | From this folder | To |
 |---|---|---|
-| Icon of the Windows executables | `app/app.ico` | `cmd/{sdrprobe,iqrec,adsbprobe}/winres/icon.ico` |
+| Icon of the Windows executables | `app/app.ico` | `cmd/{sdrprobe,iqrec}/winres/icon.ico` |
 | Top of the README | `svg/logo-on-light.svg`, `svg/logo-on-dark.svg` | `README.md`, `README.pt.md` |
 
 A place that starts or stops using a picture changes this table in the same change.

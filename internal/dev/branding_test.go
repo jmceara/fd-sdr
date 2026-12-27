@@ -10,9 +10,8 @@ import (
 // brandingInUse maps every picture the program uses to its source in branding/ ("Current use" in
 // branding/README.md).
 var brandingInUse = map[string]string{
-	"cmd/sdrprobe/winres/icon.ico":  "app/app.ico",
-	"cmd/iqrec/winres/icon.ico":     "app/app.ico",
-	"cmd/adsbprobe/winres/icon.ico": "app/app.ico",
+	"cmd/sdrprobe/winres/icon.ico": "app/app.ico",
+	"cmd/iqrec/winres/icon.ico":    "app/app.ico",
 }
 
 // TestBrandingInUse: a picture replaced in one place only, or edited in place, would leave the program with two

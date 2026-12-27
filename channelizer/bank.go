@@ -1,5 +1,5 @@
-// Package channelizer is the fast-convolution (overlap-save) filter bank of the
-// airband receiver. One forward FFT of size N runs every
+// Package channelizer is the fast-convolution (overlap-save) filter bank of a
+// multichannel receiver. One forward FFT of size N runs every
 // Hop input samples and is shared by every channel; each channel multiplies the
 // M bins around its centre by its filter response, runs an M-point inverse FFT
 // and keeps the valid Hop/D samples: complex baseband at M·fs/N (2.048 MS/s,

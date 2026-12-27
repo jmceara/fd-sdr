@@ -1,4 +1,4 @@
-// Package simd holds the hot DSP kernels of the airband receiver with a pure
+// Package simd holds the hot DSP kernels of this library with a pure
 // Go reference ("generic") and, where available, Go-assembly versions
 // selected once at start-up. No cgo: amd64 uses SSE2 as
 // the baseline and AVX2+FMA when golang.org/x/sys/cpu reports them; arm64

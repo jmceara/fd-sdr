@@ -10,7 +10,7 @@ import (
 
 // winresApps are the commands that carry a Windows icon and VERSIONINFO resource: cmd/<app>/winres holds the
 // icon and versioninfo.json, cmd/<app>/resource_windows_amd64.syso is what the Go linker picks up.
-var winresApps = []string{"sdrprobe", "iqrec", "adsbprobe"}
+var winresApps = []string{"sdrprobe", "iqrec"}
 
 // refreshWinRes regenerates every resource_windows_amd64.syso with the version just advanced (v is
 // "major.minor.patch.build"). It needs the goversioninfo tool; without it the committed .syso files are kept
