@@ -361,7 +361,7 @@ func (c *clampSource) Fill(dst []complex64) (int, error) {
 			cut++
 			continue
 		}
-		if m2 := re*re + im*im; m2 > c.max*c.max {
+		if m2 := re*re + im*im; m2 > c.max*c.max*1.0001 { // slack for the float32 rounding of a unit phasor
 			k := c.max / float32(math.Sqrt(float64(m2)))
 			dst[i] = complex(re*k, im*k)
 			cut++
