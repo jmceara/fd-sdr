@@ -56,6 +56,7 @@ type Device struct {
 	started bool
 	closed  bool
 	st      *stream
+	tx      txState
 
 	center atomic.Int64
 	gen    atomic.Uint64
@@ -481,7 +482,13 @@ func (d *Device) Close() error {
 	}
 	d.closed = true
 	st := d.st
+	txCancel, txDone := d.tx.cancel, d.tx.done
 	d.mu.Unlock()
+	if txCancel != nil {
+		txCancel()
+		<-txDone
+		d.lib.txSetGain(d.h, 0)
+	}
 	if st != nil {
 		st.cancel()
 		<-st.done

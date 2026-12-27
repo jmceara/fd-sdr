@@ -27,6 +27,12 @@ type mockLib struct {
 	noCorr   bool
 	setupErr string
 	settings map[string]string // module settings readSetting knows (nil = none)
+
+	noTx, fullDuplex bool
+	txSetupErr       string
+	writeFail        int32
+	written          []complex64
+	endBursts        int
 }
 
 func newMock() *mockLib {

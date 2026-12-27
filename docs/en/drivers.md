@@ -72,5 +72,9 @@ transmission inside what the operator allowed.
 
 The guard limits what the program asks for. It cannot measure what leaves the antenna: the power depends on the radio, the
 gain, any amplifier and the filter after it. Transmitting lawfully (licence, band plan, filtering) is the operator's
-responsibility. `driver/fake` has a transmitter (`fake.NewTx`) for tests. The radios themselves (HackRF, PlutoSDR, LimeSDR
-through the Soapy driver) are added next.
+responsibility. `driver/fake` has a transmitter (`fake.NewTx`) for tests. The Soapy driver implements `Transmitter` for
+HackRF, PlutoSDR and LimeSDR (stream `CF32`, half duplex on the HackRF: a running receiver blocks `StartTx`; stopping resets the
+gain to 0). A receive-only module is detected by its number of transmit channels. `txkit` builds the samples (carrier, tone,
+Morse with a smooth envelope, Gaussian continuous-phase tone sequences for FT8/FT4-style modes, UTC slot timing; it encodes no
+messages) and `cmd/txprobe` tries it: dry run by default, `-enable` needs `-band`, `-freq` and `-gain`. Transmit range of the
+radios: LimeSDR Mini from 10 MHz, PlutoSDR from 70 MHz (325 MHz on stock firmware), HackRF from 1 MHz.
