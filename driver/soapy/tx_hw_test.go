@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmceara/fd-sdr/cwrx"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/txguard"
 	"github.com/jmceara/fd-sdr/dsp"
@@ -180,75 +181,6 @@ func TestHW_TxToneHeardByRTL(t *testing.T) {
 	}
 }
 
-// decodeCW turns an envelope (one value per `step` samples at `rate`) into text, given the dot length in seconds.
-func decodeCW(env []float64, rate float64, step int, dot float64) string {
-	lo, hi := env[0], env[0]
-	for _, v := range env {
-		lo, hi = math.Min(lo, v), math.Max(hi, v)
-	}
-	thr := (lo + hi) / 2
-	un := dot * rate / float64(step) // samples of env per dot
-	rev := map[string]rune{}
-	for r := rune(0); r < 128; r++ {
-		if c := txkit.Morse(r); c != "" {
-			rev[c] = r
-		}
-	}
-	var out []rune
-	cur := ""
-	state, n := false, 0
-	var dbg []string
-	defer func() { println("runs(dots):", join(dbg), "thr", thr, "lo", lo, "hi", hi) }()
-	flush := func(on bool, n int) {
-		u := float64(n) / un
-		if on {
-			dbg = append(dbg, "+"+strconv.FormatFloat(u, 'f', 1, 64))
-		} else {
-			dbg = append(dbg, "-"+strconv.FormatFloat(u, 'f', 1, 64))
-		}
-		switch {
-		case on && u > 2:
-			cur += "-"
-		case on:
-			cur += "."
-		case u > 5: // word gap
-			if cur != "" {
-				out = append(out, rev[cur])
-				cur = ""
-			}
-			out = append(out, ' ')
-		case u > 2: // letter gap
-			if cur != "" {
-				out = append(out, rev[cur])
-				cur = ""
-			}
-		}
-	}
-	started := false
-	for _, v := range env {
-		on := v > thr
-		if !started {
-			if !on {
-				continue
-			}
-			started, state, n = true, true, 0
-		}
-		if on == state {
-			n++
-			continue
-		}
-		flush(state, n)
-		state, n = on, 1
-	}
-	if state {
-		flush(true, n)
-	}
-	if cur != "" {
-		out = append(out, rev[cur])
-	}
-	return string(out)
-}
-
 func TestHW_CWHeardAndDecoded(t *testing.T) {
 	if os.Getenv("FD_HW_TX") != "1" {
 		t.Skip("set FD_HW_TX=1: this test transmits")
@@ -304,37 +236,12 @@ func TestHW_CWHeardAndDecoded(t *testing.T) {
 	_ = g.StopTx()
 	x := sink.take()
 
-	// Mix the tone to DC and average 1 ms: the keyed envelope.
-	step := rxRate / 1000
-	var env []float64
-	for off := 0; off+step <= len(x); off += step {
-		var sum complex128
-		for i := 0; i < step; i++ {
-			ph := -2 * math.Pi * offset * float64(off+i) / float64(rxRate)
-			sum += complex128(x[off+i]) * complex(math.Cos(ph), math.Sin(ph))
-		}
-		env = append(env, math.Hypot(real(sum), imag(sum))/float64(step))
-	}
-	for i := 0; i+500 <= len(env); i += 500 { // power of the tone every half second
-		var m float64
-		for _, v := range env[i : i+500] {
-			m = math.Max(m, v)
-		}
-		t.Logf("t=%.1fs peak %.4f", float64(i)/1000, m)
-	}
-	got := decodeCW(env, float64(rxRate), step, 1.2/wpm)
-	t.Logf("sent %q, decoded %q (%d envelope points)", text, got, len(env))
+	res := cwrx.Decode(cwrx.Envelope(x, float64(rxRate), offset, rxRate/1000), 0.001)
+	got := res.Text
+	t.Logf("sent %q at %.0f wpm, decoded %q at %.1f wpm", text, wpm, got, res.WPM)
 	if got != text {
 		t.Fatalf("decoded %q, want %q", got, text)
 	}
-}
-
-func join(v []string) string {
-	o := ""
-	for _, s := range v {
-		o += s + " "
-	}
-	return o
 }
 
 // TestHW_DescribeRadio prints everything the radio offers through driver.Configurable (FD_SOAPY_ARGS selects it).

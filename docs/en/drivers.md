@@ -87,3 +87,5 @@ and options: bias tee, LNA path, calibration, clock source...), `SetSetting`, `G
 with range and value: LNA, TIA, PGA, PAD, IAMP...), `SetGainElement`, `AntennaPorts(tx)`, `BandwidthRanges(tx)` and
 `SetBandwidth`. The Soapy driver implements it for every radio it opens; `TestHW_DescribeRadio` prints it for a real device
 (LimeSDR Mini: RX LNA/TIA/PGA, TX PAD/IAMP, five RX and four TX ports, filter ranges).
+
+`cwrx` is the receiving side of Morse: `cwrx.Envelope` mixes the tone to DC and measures the keyed envelope, `cwrx.Decode` returns the text and the speed (estimated from the signal, no setting needed). Verified on real radios: a LimeSDR Mini sent `CQ TEST` at 15 wpm and an RTL-SDR decoded it back.

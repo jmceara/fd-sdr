@@ -88,3 +88,5 @@ faixa e opções: bias tee, caminho do LNA, calibração, fonte de clock...), `S
 cadeia de ganho com faixa e valor: LNA, TIA, PGA, PAD, IAMP...), `SetGainElement`, `AntennaPorts(tx)`, `BandwidthRanges(tx)` e
 `SetBandwidth`. O driver Soapy o implementa para todo rádio que abre; `TestHW_DescribeRadio` imprime tudo de um dispositivo real
 (LimeSDR Mini: LNA/TIA/PGA no RX, PAD/IAMP no TX, cinco portas de RX e quatro de TX, faixas do filtro).
+
+O `cwrx` é o lado de recepção do Morse: `cwrx.Envelope` leva o tom para DC e mede o envelope da manipulação, `cwrx.Decode` devolve o texto e a velocidade (estimada pelo próprio sinal, sem configuração). Verificado em rádios reais: um LimeSDR Mini enviou `CQ TEST` a 15 wpm e um RTL-SDR o decodificou de volta.
