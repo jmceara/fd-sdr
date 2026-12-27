@@ -54,3 +54,23 @@ Order: the override you configure (file or folder), the application folders belo
 - Pass out-parameters through `native.Out`; the address of a local converted to `uintptr` does not escape.
 - `purego` callbacks are never freed: create one per driver and dispatch by the C context pointer.
 - A Linux binary that imports purego is dynamically linked even with `CGO_ENABLED=0`.
+
+## Transmitting (work in progress)
+
+`driver.Transmitter` is the interface of a device that can transmit. It is separate from `driver.Device`: a receiver never
+transmits by accident. A program does not use it directly: it wraps it with `txguard.New(tx, policy)`, which keeps the
+transmission inside what the operator allowed.
+
+- **Off by default.** The zero `txguard.Policy` allows nothing. `Enabled` is the explicit consent; with it off every call
+  is refused (`errors.Is(err, driver.ErrTxDenied)`) and the radio is never called.
+- **Frequency.** Only a centre frequency whose occupied bandwidth (`OccupiedHz`) fits inside one of `Bands` is accepted.
+- **Level.** `MaxGainDB` caps the transmit gain; `MaxAmplitude` caps the digital magnitude (louder samples are cut down and
+  counted, NaN becomes silence); `MaxDuration` ends a transmission by itself.
+- **Set through the guard.** The centre frequency and the gain must be set through the guard before `StartTx`; the radio's
+  own defaults are never used. Revoking `Enabled` with `SetPolicy` stops a running transmission at once.
+- **Dry run.** With `DryRun` the guard builds and consumes the whole stream, applies every check, and never calls the radio.
+
+The guard limits what the program asks for. It cannot measure what leaves the antenna: the power depends on the radio, the
+gain, any amplifier and the filter after it. Transmitting lawfully (licence, band plan, filtering) is the operator's
+responsibility. `driver/fake` has a transmitter (`fake.NewTx`) for tests. The radios themselves (HackRF, PlutoSDR, LimeSDR
+through the Soapy driver) are added next.

@@ -54,3 +54,23 @@ O [fd-airband](https://github.com/jmceara/fd-airband) traz scripts que verificam
 - Passe parâmetros de saída por `native.Out`; o endereço de uma variável local convertido em `uintptr` não escapa.
 - Callbacks do `purego` nunca são liberados: crie um por driver e despache pelo ponteiro de contexto do C.
 - Um binário Linux que importa purego é ligado dinamicamente mesmo com `CGO_ENABLED=0`.
+
+## Transmitir (em andamento)
+
+`driver.Transmitter` é a interface de um dispositivo que transmite. Ela é separada de `driver.Device`: um receptor nunca
+transmite por acidente. O programa não a usa direto: embrulha com `txguard.New(tx, politica)`, que mantém a transmissão dentro
+do que o operador permitiu.
+
+- **Desligada por padrão.** O `txguard.Policy` zerado não permite nada. `Enabled` é o consentimento explícito; desligado,
+  toda chamada é recusada (`errors.Is(err, driver.ErrTxDenied)`) e o rádio nunca é chamado.
+- **Frequência.** Só vale uma frequência central cuja largura ocupada (`OccupiedHz`) caiba inteira numa das `Bands`.
+- **Nível.** `MaxGainDB` limita o ganho de transmissão; `MaxAmplitude` limita a magnitude digital (amostras mais altas são
+  cortadas e contadas, NaN vira silêncio); `MaxDuration` encerra a transmissão sozinha.
+- **Configurar pelo guarda.** A frequência central e o ganho devem ser definidos pelo guarda antes de `StartTx`; os valores
+  padrão do rádio nunca são usados. Retirar `Enabled` com `SetPolicy` interrompe na hora uma transmissão em andamento.
+- **Simulação.** Com `DryRun` o guarda monta e consome o fluxo inteiro, aplica todas as verificações e nunca chama o rádio.
+
+O guarda limita o que o programa pede. Ele não mede o que sai da antena: a potência depende do rádio, do ganho, de qualquer
+amplificador e do filtro depois dele. Transmitir dentro da lei (licença, plano de faixas, filtragem) é responsabilidade do
+operador. O `driver/fake` tem um transmissor (`fake.NewTx`) para testes. Os rádios em si (HackRF, PlutoSDR e LimeSDR pelo
+driver Soapy) vêm a seguir.
