@@ -9,12 +9,16 @@ import (
 	"runtime"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/jmceara/fd-sdr/driver"
 )
 
 // txBlockSamples is how many complex samples one writeStream call carries.
 const txBlockSamples = 8192
+
+// txDrain is how long a finished transmission waits for the radio to send what it still buffers.
+const txDrain = 800 * time.Millisecond
 
 // txTimeoutUs bounds one writeStream call; the loop checks for a stop between calls.
 const txTimeoutUs = 100000
@@ -215,6 +219,14 @@ loop:
 				runErr = fmt.Errorf("%w: writeStream returned %d (%s)", driver.ErrLost, k, errName(k))
 				break loop
 			}
+		}
+	}
+	if ended && runErr == nil && ctx.Err() == nil {
+		// The radio still holds the last samples in its FIFOs (hundreds of ms on a USB radio); deactivating now
+		// would cut the end of the message. A stop or a cancel skips the wait.
+		select {
+		case <-ctx.Done():
+		case <-time.After(txDrain):
 		}
 	}
 	d.lib.deactivate(d.h, st)

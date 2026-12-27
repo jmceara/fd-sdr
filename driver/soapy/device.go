@@ -51,6 +51,7 @@ type Device struct {
 	fmin    float64
 	fmax    float64
 	gains   []string
+	direct  bool // direct sampling on: the tuner's range does not apply
 	hasBias bool // the module answers readSetting(BiasTeeKey)
 	rate    int
 	started bool
@@ -253,7 +254,7 @@ func (d *Device) SetCenter(hz int64) error {
 	if err := d.check(); err != nil {
 		return err
 	}
-	if d.fmax > 0 && (float64(hz) < d.fmin || float64(hz) > d.fmax) {
+	if !d.direct && d.fmax > 0 && (float64(hz) < d.fmin || float64(hz) > d.fmax) {
 		return fmt.Errorf("soapy: %d Hz outside %.0f–%.0f Hz", hz, d.fmin, d.fmax)
 	}
 	if code := d.lib.setFrequency(d.h, float64(hz)); code != 0 {
@@ -380,6 +381,9 @@ func (d *Device) WriteSetting(key, value string) error {
 	}
 	if code := d.lib.writeSetting(d.h, key, value); code != 0 {
 		return d.codeErr("writeSetting "+key, code)
+	}
+	if key == "direct_samp" { // HF below the tuner's minimum: the module keeps reporting the tuner range
+		d.direct = value != "0"
 	}
 	return nil
 }
