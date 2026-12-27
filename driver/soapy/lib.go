@@ -112,6 +112,21 @@ type extLib interface {
 	setBandwidth(h handle, tx bool, hz float64) int32
 }
 
+// correctionKind names one of the receive corrections of the C API.
+type correctionKind int
+
+const (
+	dcOffset correctionKind = iota
+	iqBalance
+)
+
+// correctionLib switches the DC offset and IQ balance corrections a module does by itself, when it has them.
+type correctionLib interface {
+	hasCorrection(h handle, k correctionKind) bool
+	correction(h handle, k correctionKind) bool
+	setCorrection(h handle, k correctionKind, on bool) int32
+}
+
 // writer calls SoapySDRDevice_writeStream without allocating.
 type writer interface {
 	// write sends buf (complex float32, interleaved I,Q) with the given
@@ -135,6 +150,8 @@ type cLib struct {
 	readStream, setGainMode_, writeSetting_, readSetting_, setAntenna_,
 	writeStream, listAntennas, getFullDuplex, getNumChannels,
 	getSettingInfo, argInfoListClear, getGainElementRange, getBandwidthRange uintptr
+
+	corr [2]struct{ has, get, set uintptr } // by correctionKind
 
 	getGainElementF func(dev uintptr, dir int32, ch uint64, name string) float64
 	setBandwidthF   func(dev uintptr, dir int32, ch uint64, bw float64) int32
@@ -219,6 +236,16 @@ func loadLib(override string) (lib, error) {
 		native.RegisterFunc(&c.getGainElementF, getGainEl)
 		native.RegisterFunc(&c.setBandwidthF, setBw)
 		c.hasExt = true
+	}
+	for k, name := range []string{"DCOffset", "IQBalance"} {
+		x := &c.corr[k]
+		if err := l.Bind([]native.Sym{
+			{Name: "SoapySDRDevice_has" + name + "Mode", Fn: &x.has, Optional: true},
+			{Name: "SoapySDRDevice_get" + name + "Mode", Fn: &x.get, Optional: true},
+			{Name: "SoapySDRDevice_set" + name + "Mode", Fn: &x.set, Optional: true},
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if setCorr != 0 {
 		native.RegisterFunc(&c.setFreqCorrF, setCorr)
@@ -326,6 +353,21 @@ func (c *cLib) setGainMode(h handle, auto bool) int32 {
 		a = 1
 	}
 	return rc(native.Call(c.setGainMode_, uintptr(h), dirRX, 0, a))
+}
+func (c *cLib) hasCorrection(h handle, k correctionKind) bool {
+	x := c.corr[k]
+	// A C bool comes back in the low byte of the register.
+	return x.has != 0 && x.get != 0 && x.set != 0 && uint8(native.Call(x.has, uintptr(h), dirRX, 0)) != 0
+}
+func (c *cLib) correction(h handle, k correctionKind) bool {
+	return uint8(native.Call(c.corr[k].get, uintptr(h), dirRX, 0)) != 0
+}
+func (c *cLib) setCorrection(h handle, k correctionKind, on bool) int32 {
+	a := uintptr(0)
+	if on {
+		a = 1
+	}
+	return rc(native.Call(c.corr[k].set, uintptr(h), dirRX, 0, a))
 }
 func (c *cLib) setGain(h handle, db float64) int32 { return c.setGainF(uintptr(h), dirRX, 0, db) }
 func (c *cLib) setGainElement(h handle, name string, db float64) int32 {

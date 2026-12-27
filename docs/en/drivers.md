@@ -91,3 +91,53 @@ with range and value: LNA, TIA, PGA, PAD, IAMP...), `SetGainElement`, `AntennaPo
 (LimeSDR Mini: RX LNA/TIA/PGA, TX PAD/IAMP, five RX and four TX ports, filter ranges).
 
 `cwrx` is the receiving side of Morse: `cwrx.Envelope` mixes the tone to DC and measures the keyed envelope, `cwrx.Decode` returns the text and the speed (estimated from the signal, no setting needed). Verified on real radios: a LimeSDR Mini sent `CQ TEST` at 15 wpm and an RTL-SDR decoded it back.
+
+Every driver but `sdrpp` (its server owns the settings) implements it. The keys that mean the same everywhere are the
+`driver.Setting*` constants. What the others offer:
+
+| Driver | Settings | Gain stages | Filter bandwidth |
+|---|---|---|---|
+| `rtlsdr` | RTL AGC, direct sampling, offset tuning (where the tuner has it) | `TUNER` | yes, when the library has `rtlsdr_set_tuner_bandwidth` |
+| `airspy` | LNA AGC, mixer AGC | `LNA`, `MIX`, `VGA` | follows the sample rate |
+| `airspyhf` | AGC, AGC threshold | `ATT` (attenuation), `LNA` | follows the sample rate |
+| `rtltcp` | RTL AGC, direct sampling, offset tuning (the values last sent) | none: the protocol does not list them | no |
+| `spyserver` | gain index, when this client controls the server | none | follows the sample rate |
+| `kiwisdr` | AGC | `GAIN` | no |
+| `soapy` | what the module lists, plus its DC offset and IQ balance corrections | what the module lists | what the module lists |
+
+## DC offset and IQ balance (`rx`)
+
+Direct-conversion receivers show a spike at the centre of the spectrum. A radio that can remove it by itself offers the
+`dc_offset_auto` setting; for any other device, local or remote, put an `rx.Corrector` on the receive path:
+
+```go
+cor := rx.NewCorrector(rx.DCOnly) // or rx.DCAndIQ, rx.Off
+// in the goroutine that consumes the sink's blocks
+b = cor.Process(b) // releases the block it replaces
+```
+
+The corrected blocks are `FormatCF32`; read `Block.Format`. `SetMode` changes it while streaming. It removes the
+constant offset only: noise of the local oscillator around the centre stays, and only tuning away from the signal
+avoids it.
+
+## Describing every control
+
+A program can build its screen from what the device says, without a table of its own:
+
+| Source | What it gives |
+|---|---|
+| `Capabilities` | sample rates, tuning range, overall gain values, automatic gain, bias tee (and whether it is locked), ppm and its limit |
+| `Configurable.Settings` | switches and choices with current value, range or options, unit, read-only |
+| `Configurable.GainElements` | each gain stage: range, step or table of values, current value |
+| `Configurable.BandwidthRanges`, `AntennaPorts` | filter widths, ports (also the `antenna` setting) |
+| `rx.Corrector.Setting` | the DC removal of the receive path, for any device |
+
+What cannot be known:
+
+| Device | Unknown |
+|---|---|
+| `rtltcp` | the gains in dB (only how many: the `gain_index` setting) and every current value (the last one sent is shown) |
+| `spyserver` | gains in dB: only the index |
+| `sdrpp` | gain, ppm and bias tee belong to the server and are not reported |
+| `soapy` | ppm limit, current bandwidth and antenna until set, settings the module lists without a range or options |
+| `airspy`, `airspyhf` | current gains until set: the libraries do not report them |

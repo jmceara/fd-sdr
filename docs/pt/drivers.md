@@ -92,3 +92,52 @@ cadeia de ganho com faixa e valor: LNA, TIA, PGA, PAD, IAMP...), `SetGainElement
 (LimeSDR Mini: LNA/TIA/PGA no RX, PAD/IAMP no TX, cinco portas de RX e quatro de TX, faixas do filtro).
 
 O `cwrx` é o lado de recepção do Morse: `cwrx.Envelope` leva o tom para DC e mede o envelope da manipulação, `cwrx.Decode` devolve o texto e a velocidade (estimada pelo próprio sinal, sem configuração). Verificado em rádios reais: um LimeSDR Mini enviou `CQ TEST` a 15 wpm e um RTL-SDR o decodificou de volta.
+
+Todos os drivers a implementam, menos o `sdrpp` (os ajustes são do servidor). As chaves que têm o mesmo sentido em
+todos são as constantes `driver.Setting*`. O que cada um oferece:
+
+| Driver | Ajustes | Estágios de ganho | Banda do filtro |
+|---|---|---|---|
+| `rtlsdr` | AGC do RTL, amostragem direta, offset tuning (onde o sintonizador tem) | `TUNER` | sim, se a biblioteca tiver `rtlsdr_set_tuner_bandwidth` |
+| `airspy` | AGC do LNA, AGC do mixer | `LNA`, `MIX`, `VGA` | segue a taxa de amostragem |
+| `airspyhf` | AGC, limiar do AGC | `ATT` (atenuação), `LNA` | segue a taxa de amostragem |
+| `rtltcp` | AGC do RTL, amostragem direta, offset tuning (os últimos valores enviados) | nenhum: o protocolo não os lista | não |
+| `spyserver` | índice de ganho, quando este cliente controla o servidor | nenhum | segue a taxa de amostragem |
+| `kiwisdr` | AGC | `GAIN` | não |
+| `soapy` | o que o módulo listar, mais as correções de nível DC e de balanço de I/Q | o que o módulo listar | o que o módulo listar |
+
+## Nível DC e balanço de I/Q (`rx`)
+
+Receptores de conversão direta mostram um pico no centro do espectro. Um rádio que sabe removê-lo oferece o ajuste
+`dc_offset_auto`; para qualquer outro dispositivo, local ou remoto, ponha um `rx.Corrector` no caminho de recepção:
+
+```go
+cor := rx.NewCorrector(rx.DCOnly) // ou rx.DCAndIQ, rx.Off
+// na goroutine que consome os blocos do sink
+b = cor.Process(b) // libera o bloco que substitui
+```
+
+Os blocos corrigidos são `FormatCF32`; leia `Block.Format`. `SetMode` muda o modo durante a recepção. Só o nível
+constante é removido: o ruído do oscilador local em volta do centro continua, e só sintonizar fora do sinal o evita.
+
+## Descrever todos os controles
+
+Um programa monta a tela só com o que o dispositivo informa, sem tabela própria:
+
+| Fonte | O que informa |
+|---|---|
+| `Capabilities` | taxas de amostragem, faixa de sintonia, valores do ganho geral, ganho automático, bias tee (e se está travado), ppm e seu limite |
+| `Configurable.Settings` | chaves e escolhas com valor atual, faixa ou opções, unidade, somente leitura |
+| `Configurable.GainElements` | cada estágio de ganho: faixa, passo ou tabela de valores, valor atual |
+| `Configurable.BandwidthRanges`, `AntennaPorts` | larguras de filtro, portas (também o ajuste `antenna`) |
+| `rx.Corrector.Setting` | a remoção de nível DC no caminho de recepção, para qualquer dispositivo |
+
+O que não dá para saber:
+
+| Dispositivo | Desconhecido |
+|---|---|
+| `rtltcp` | os ganhos em dB (só quantos são: o ajuste `gain_index`) e todos os valores atuais (mostra o último enviado) |
+| `spyserver` | ganhos em dB: só o índice |
+| `sdrpp` | ganho, ppm e bias tee são do servidor e não são informados |
+| `soapy` | limite do ppm, banda e antena atuais antes de ajustar, ajustes que o módulo lista sem faixa nem opções |
+| `airspy`, `airspyhf` | ganhos atuais antes de ajustar: as bibliotecas não informam |

@@ -83,6 +83,7 @@ type Device struct {
 	direct     int32
 	gain       driver.GainSpec // the last gain SetGain applied (gainSet)
 	gainSet    bool
+	offsetOn   bool
 	rate       int
 	started    bool
 	closed     bool
@@ -540,6 +541,7 @@ func (d *Device) SetOffsetTuning(on bool) error {
 	if code := d.lib.setOffsetTuning(d.h, on); code != 0 {
 		return codeErr("rtlsdr_set_offset_tuning", code)
 	}
+	d.offsetOn = on
 	return nil
 }
 

@@ -311,6 +311,7 @@ func (d *Device) Capabilities() driver.Capabilities {
 		AutoGain:     direct == 0,
 		BiasTee:      true, // the command exists; an old server ignores it
 		PPM:          true,
+		PPMLimit:     1000,
 		DirectSample: true,
 	}
 }

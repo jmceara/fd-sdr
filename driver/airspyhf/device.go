@@ -64,8 +64,10 @@ type Device struct {
 	rates    []int
 	rate     int
 	firmware string
-	basePPB  int32 // calibration stored in the unit; SetPPM adds to it, nothing is written to its flash
-	biasTee  bool  // the unit and the library can switch the antenna feed
+	basePPB  int32   // calibration stored in the unit; SetPPM adds to it, nothing is written to its flash
+	agc, lna bool    // last commanded
+	att      float64 // dB of attenuation last commanded
+	biasTee  bool    // the unit and the library can switch the antenna feed
 	started  bool
 	closed   bool
 	st       *stream
@@ -299,6 +301,7 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 		if code := d.lib.setAGC(d.h, true); code != rcSuccess {
 			return codeErr("airspyhf_set_hf_agc", code)
 		}
+		d.agc = true
 	case driver.GainStages:
 		for k, v := range g.Stages {
 			switch k {
@@ -322,6 +325,7 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 			if code := d.lib.setAGCThreshold(d.h, v == 1); code != rcSuccess {
 				return codeErr("airspyhf_set_hf_agc_threshold", code)
 			}
+			d.opts.AGCThresholdHigh = v == 1
 		}
 		agc, setAGC := g.Stages[StageAGC]
 		att, setATT := g.Stages[StageATT]
@@ -329,16 +333,19 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 			if code := d.lib.setAGC(d.h, setAGC && agc == 1); code != rcSuccess {
 				return codeErr("airspyhf_set_hf_agc", code)
 			}
+			d.agc = setAGC && agc == 1
 		}
 		if v := att; setATT {
 			if code := d.lib.setATT(d.h, uint8(math.Round(v/attStepDB))); code != rcSuccess {
 				return codeErr("airspyhf_set_hf_att", code)
 			}
+			d.att = math.Round(v/attStepDB) * attStepDB
 		}
 		if v, ok := g.Stages[StageLNA]; ok {
 			if code := d.lib.setLNA(d.h, v >= lnaDB/2); code != rcSuccess {
 				return codeErr("airspyhf_set_hf_lna", code)
 			}
+			d.lna = v >= lnaDB/2
 		}
 	default:
 		return driver.Unavailable("airspyhf: no calibrated overall dB gain; use the AGC or the ATT and LNA stages")

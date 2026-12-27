@@ -55,11 +55,64 @@ func (d *Device) Settings() ([]driver.SettingInfo, error) {
 		}
 		out = append(out, si)
 	}
+	if ports := e.antennaNames(d.h, false); len(ports) > 1 {
+		si := driver.SettingInfo{Key: driver.SettingAntenna, Name: "Antenna", Value: d.antenna}
+		for _, p := range ports {
+			si.Options = append(si.Options, driver.SettingOption{Value: p, Name: p})
+		}
+		out = append(out, si)
+	}
+	if c, ok := d.lib.(correctionLib); ok {
+		for _, k := range corrections {
+			if c.hasCorrection(d.h, k.kind) {
+				out = append(out, driver.BoolSetting(k.key, k.name, c.correction(d.h, k.kind)))
+			}
+		}
+	}
 	return out, nil
 }
 
 // SetSetting writes one module setting by key (the keys Settings lists).
-func (d *Device) SetSetting(key, value string) error { return d.WriteSetting(key, value) }
+func (d *Device) SetSetting(key, value string) error {
+	for _, k := range corrections {
+		if k.key == key {
+			return d.setCorrection(k.kind, key, value)
+		}
+	}
+	if key == driver.SettingAntenna {
+		return d.SetAntenna(value)
+	}
+	return d.WriteSetting(key, value)
+}
+
+// corrections are the receive corrections SoapySDR has calls of its own for.
+var corrections = []struct {
+	kind      correctionKind
+	key, name string
+}{
+	{dcOffset, driver.SettingDCOffsetAuto, "DC offset removal"},
+	{iqBalance, driver.SettingIQBalanceAuto, "IQ balance correction"},
+}
+
+func (d *Device) setCorrection(kind correctionKind, key, value string) error {
+	on, err := strconv.ParseBool(value)
+	if err != nil {
+		return fmt.Errorf("soapy: %s: %w", key, err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(); err != nil {
+		return err
+	}
+	c, ok := d.lib.(correctionLib)
+	if !ok || !c.hasCorrection(d.h, kind) {
+		return driver.Unavailable("soapy: the module has no " + key)
+	}
+	if code := c.setCorrection(d.h, kind, on); code != 0 {
+		return d.codeErr(key, code)
+	}
+	return nil
+}
 
 // GainElements lists the gain stages of one side with their ranges and current values.
 func (d *Device) GainElements(tx bool) ([]driver.GainElement, error) {

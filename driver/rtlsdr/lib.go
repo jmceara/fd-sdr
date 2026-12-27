@@ -91,6 +91,8 @@ type lib interface {
 	directSampling(h handle) int32 // negative when the library cannot tell
 	setOffsetTuning(h handle, on bool) int32
 	setTestMode(h handle, on bool) int32
+	hasTunerBandwidth() bool
+	setTunerBandwidth(h handle, hz uint32) int32
 	resetBuffer(h handle) int32
 	// newReader returns a per-stream synchronous reader (owns its argument slice).
 	newReader(h handle) reader
@@ -119,7 +121,7 @@ type cLib struct {
 		getTunerType, getTunerGains, setSampleRate, getSampleRate, setCenterFreq,
 		setFreqCorrection, setTunerGainMode, setTunerGain, setAGCMode, setBiasTee,
 		setDirectSampling, getDirectSampling, setOffsetTuning, setTestMode, resetBuffer, readSync,
-		readAsync, cancelAsync uintptr
+		readAsync, cancelAsync, setTunerBandwidth uintptr
 	}
 }
 
@@ -163,6 +165,7 @@ func loadLib(override string) (lib, error) {
 		{Name: "rtlsdr_set_direct_sampling", Fn: &f.setDirectSampling},
 		{Name: "rtlsdr_get_direct_sampling", Fn: &f.getDirectSampling, Optional: true},
 		{Name: "rtlsdr_set_offset_tuning", Fn: &f.setOffsetTuning},
+		{Name: "rtlsdr_set_tuner_bandwidth", Fn: &f.setTunerBandwidth, Optional: true}, // absent before osmocom 0.6
 		{Name: "rtlsdr_set_testmode", Fn: &f.setTestMode},
 		{Name: "rtlsdr_reset_buffer", Fn: &f.resetBuffer},
 		{Name: "rtlsdr_read_sync", Fn: &f.readSync},
@@ -285,6 +288,15 @@ func (c *cLib) setOffsetTuning(h handle, on bool) int32 {
 
 func (c *cLib) setTestMode(h handle, on bool) int32 {
 	return rc(native.Call(c.fn.setTestMode, uintptr(h), b2i(on)))
+}
+
+func (c *cLib) hasTunerBandwidth() bool { return c.fn.setTunerBandwidth != 0 }
+
+func (c *cLib) setTunerBandwidth(h handle, hz uint32) int32 {
+	if c.fn.setTunerBandwidth == 0 {
+		return rcFailed
+	}
+	return rc(native.Call(c.fn.setTunerBandwidth, uintptr(h), uintptr(hz)))
 }
 
 func (c *cLib) resetBuffer(h handle) int32 { return rc(native.Call(c.fn.resetBuffer, uintptr(h))) }

@@ -99,6 +99,7 @@ func (d *Device) capabilities() driver.Capabilities {
 		BiasTee:       d.lib.hasBiasTee(),
 		BiasTeeLocked: d.biasForced,
 		PPM:           true,
+		PPMLimit:      1000,
 		DirectSample:  true,
 	}
 }

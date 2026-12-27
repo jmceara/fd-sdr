@@ -57,7 +57,7 @@ func TestConfigurableExposesEverythingTheRadioOffers(t *testing.T) {
 	var _ driver.Configurable = d
 
 	st, err := d.Settings()
-	if err != nil || len(st) != 3 {
+	if err != nil || len(st) != 4 {
 		t.Fatalf("%v %v", st, err)
 	}
 	if st[0].Kind != driver.SettingBool || st[0].Value != "false" {
@@ -119,5 +119,48 @@ func TestConfigurableOnALibraryWithoutTheDescriptionSide(t *testing.T) {
 	}
 	if d.AntennaPorts(false) != nil || d.BandwidthRanges(true) != nil {
 		t.Error("expected nothing")
+	}
+}
+
+type corrMock struct {
+	extMock
+	on map[correctionKind]bool
+}
+
+func (c corrMock) hasCorrection(_ handle, k correctionKind) bool { return k == dcOffset }
+func (c corrMock) correction(_ handle, k correctionKind) bool    { return c.on[k] }
+func (c corrMock) setCorrection(_ handle, k correctionKind, on bool) int32 {
+	c.on[k] = on
+	return 0
+}
+
+func TestDeviceCorrectionsAppearWhenTheModuleHasThem(t *testing.T) {
+	d, err := openWith(corrMock{extMock{newMock()}, map[correctionKind]bool{}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.SetSetting(driver.SettingDCOffsetAuto, "true"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := d.Settings()
+	if err != nil || len(st) != 5 || st[4].Key != driver.SettingDCOffsetAuto || st[4].Value != "true" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if err := d.SetSetting(driver.SettingIQBalanceAuto, "true"); !errors.Is(err, driver.ErrUnavailable) {
+		t.Error(err)
+	}
+}
+
+func TestBiasTeeUnderTheModulesOwnName(t *testing.T) {
+	m := newMock()
+	m.settings = map[string]string{biasTeeHackRF: "false"}
+	d, err := openWith(m, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.SetBiasTee(true); err != nil || m.readSetting(0, biasTeeHackRF) != "true" {
+		t.Fatal(err)
 	}
 }

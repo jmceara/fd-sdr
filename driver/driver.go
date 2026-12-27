@@ -46,7 +46,7 @@ type GainStage struct {
 // Info identifies a device.
 type Info struct {
 	Driver string // "rtlsdr", "airspy", "airspyhf", "soapy", "rtltcp", "spyserver", "sdrpp", "kiwisdr", "iqfile", "fake"
-	ID     string // stable id used in airband.json, for example "rtl-00000001"
+	ID     string // stable id to keep in a configuration, for example "rtl-00000001"
 	Serial string
 	Name   string
 	Tuner  string // tuner/chip description when known
@@ -70,6 +70,7 @@ type Capabilities struct {
 	// unit whose EEPROM forces it); a UI shows the switch on and disabled.
 	BiasTeeLocked bool
 	PPM           bool
+	PPMLimit      int // SetPPM takes -PPMLimit to PPMLimit; 0 = the device states no limit
 	DirectSample  bool
 	// MaxSpanHz is the usable bandwidth for remote receivers (0 = the sample rate).
 	MaxSpanHz int

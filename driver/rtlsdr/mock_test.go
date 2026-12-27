@@ -145,9 +145,14 @@ func (m *mockLib) directSampling(handle) int32 {
 	return m.direct
 }
 func (m *mockLib) setOffsetTuning(_ handle, on bool) int32 { m.rec("offset %v", on); return 0 }
-func (m *mockLib) setTestMode(_ handle, on bool) int32     { m.rec("testmode %v", on); return 0 }
-func (m *mockLib) resetBuffer(handle) int32                { m.rec("reset"); return 0 }
-func (m *mockLib) newReader(handle) reader                 { return &mockReader{m: m} }
+func (m *mockLib) hasTunerBandwidth() bool                 { return true }
+func (m *mockLib) setTunerBandwidth(_ handle, hz uint32) int32 {
+	m.rec("bandwidth %d", hz)
+	return 0
+}
+func (m *mockLib) setTestMode(_ handle, on bool) int32 { m.rec("testmode %v", on); return 0 }
+func (m *mockLib) resetBuffer(handle) int32            { m.rec("reset"); return 0 }
+func (m *mockLib) newReader(handle) reader             { return &mockReader{m: m} }
 
 func (m *mockLib) readAsync(_ handle, id uintptr, n, l uint32) int32 {
 	m.rec("readasync %d %d", n, l)

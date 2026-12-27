@@ -2,6 +2,7 @@ package dsp
 
 import (
 	"math"
+	"math/cmplx"
 	"testing"
 )
 
@@ -187,3 +188,24 @@ func TestIQCorrector_ProcessCU8MatchesTwoSteps(t *testing.T) {
 }
 
 func cmplxAbs(x complex64) float64 { return math.Hypot(float64(real(x)), float64(imag(x))) }
+
+func TestIQCorrectorWithoutBalanceOnlyRemovesDC(t *testing.T) {
+	c, err := NewIQCorrector(1000, 0.01, 0.01)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetBalance(false)
+	src := make([]complex64, 1024)
+	for k := range src {
+		s, co := math.Sincos(2 * math.Pi * float64(k) / 16)
+		src[k] = complex(float32(0.5*co+0.1), float32(0.3*s-0.1))
+	}
+	dst := make([]complex64, len(src))
+	c.Process(dst, src)
+	c.Process(dst, src)
+	for k, x := range dst {
+		if d := cmplx.Abs(complex128(x - (src[k] - complex(0.1, -0.1)))); d > 1e-4 {
+			t.Fatalf("sample %d differs by %g", k, d)
+		}
+	}
+}

@@ -55,6 +55,9 @@ type Device struct {
 	packing  bool
 	ppm      int
 	stages   [3]uint8 // LNA, MIX, VGA last commanded
+	lnaAGC   bool
+	mixerAGC bool
+	preset   int // last preset commanded
 	started  bool
 	closed   bool
 	st       *stream
@@ -354,6 +357,7 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 		if code := l.setMixerAGC(h, true); code != rcSuccess {
 			return codeErr("airspy_set_mixer_agc", code)
 		}
+		d.lnaAGC, d.mixerAGC = true, true
 	case driver.GainIndex:
 		if g.Index < 0 || g.Index > 21 {
 			return fmt.Errorf("airspy: %s preset %d outside 0..21", d.opts.Preset, g.Index)
@@ -365,6 +369,8 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 		if code := set(h, uint8(g.Index)); code != rcSuccess {
 			return codeErr(name, code)
 		}
+		d.lnaAGC, d.mixerAGC = false, false
+		d.preset = g.Index
 	case driver.GainStages:
 		next := d.stages
 		for k, v := range g.Stages {
@@ -393,6 +399,7 @@ func (d *Device) SetGain(g driver.GainSpec) error {
 			return codeErr("airspy_set_vga_gain", code)
 		}
 		d.stages = next
+		d.lnaAGC, d.mixerAGC = false, false
 	default:
 		return driver.Unavailable("airspy: no calibrated overall dB gain; use a preset (GainIndex) or stages")
 	}

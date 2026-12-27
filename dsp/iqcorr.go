@@ -41,6 +41,7 @@ type IQCorrector struct {
 	dcTau      float64
 	iqTau      float64
 	enabled    bool
+	noBalance  bool // only the offset is removed
 
 	dcI, dcQ      float64
 	pII, pQQ, pIQ float64
@@ -68,6 +69,18 @@ func NewIQCorrector(sampleRate, dcTau, iqTau float64) (*IQCorrector, error) {
 // Imbalance stay current) but writes the input unchanged.
 func (c *IQCorrector) SetEnabled(on bool) { c.enabled = on }
 
+// SetBalance switches the imbalance compensation. Off, Process and ProcessCU8 only remove the DC offset (the
+// imbalance is still measured). It is on by default.
+func (c *IQCorrector) SetBalance(on bool) { c.noBalance = !on }
+
+// applied returns the coefficients of y_Q = g·rQ + h·rI in use.
+func (c *IQCorrector) applied() (g, h float32) {
+	if c.noBalance {
+		return 1, 0
+	}
+	return c.g, c.h
+}
+
 // Enabled reports whether Process corrects.
 func (c *IQCorrector) Enabled() bool { return c.enabled }
 
@@ -86,7 +99,7 @@ func (c *IQCorrector) Imbalance() (gain, phaseDeg float64) {
 
 // Reset forgets every estimate; the next block re-seeds them.
 func (c *IQCorrector) Reset() {
-	*c = IQCorrector{sampleRate: c.sampleRate, dcTau: c.dcTau, iqTau: c.iqTau, enabled: c.enabled, g: 1}
+	*c = IQCorrector{sampleRate: c.sampleRate, dcTau: c.dcTau, iqTau: c.iqTau, enabled: c.enabled, noBalance: c.noBalance, g: 1}
 }
 
 // RetuneDC re-seeds the offset from the next block and keeps the imbalance
@@ -105,7 +118,7 @@ func (c *IQCorrector) Process(dst, src []complex64) int {
 		c.seed(src)
 	}
 	dcI, dcQ := float32(c.dcI), float32(c.dcQ)
-	g, h := c.g, c.h
+	g, h := c.applied()
 	var sI, sQ, sII, sQQ, sIQ float64
 	for start := 0; start < n; start += iqChunk {
 		end := min(start+iqChunk, n)
@@ -184,7 +197,8 @@ func (c *IQCorrector) CU8Map() (k [5]float32, ok bool) {
 	}
 	// re = x_I − dcI, im = g·(x_Q − dcQ) + h·(x_I − dcI), x = u·s − 1.
 	s := cu8Scale
-	g, h := float64(c.g), float64(c.h)
+	cg, ch := c.applied()
+	g, h := float64(cg), float64(ch)
 	return [5]float32{
 		float32(s), float32(-1 - c.dcI),
 		float32(g * s), float32(h * s), float32(-g*(1+c.dcQ) - h*(1+c.dcI)),

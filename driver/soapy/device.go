@@ -25,7 +25,7 @@ type Options struct {
 	// BlockSamples is the number of complex samples per block (default 16384).
 	BlockSamples int
 	// BiasTeeKey is the module setting that switches the bias-tee
-	// (SoapyRTLSDR and SoapyAirspy: "biastee"; empty = the default "biastee").
+	// (SoapyRTLSDR and SoapyAirspy: "biastee"; empty = "biastee", or HackRF's "bias_tx" when the module has that one).
 	BiasTeeKey string
 	// BiasTee is the feed state written at open when the module knows the
 	// key (default off).
@@ -51,8 +51,9 @@ type Device struct {
 	fmin    float64
 	fmax    float64
 	gains   []string
-	direct  bool // direct sampling on: the tuner's range does not apply
-	hasBias bool // the module answers readSetting(BiasTeeKey)
+	direct  bool   // direct sampling on: the tuner's range does not apply
+	hasBias bool   // the module answers readSetting(BiasTeeKey)
+	antenna string // the port last selected; "" until SetAntenna
 	rate    int
 	started bool
 	closed  bool
@@ -163,8 +164,10 @@ func openWith(l lib, o Options) (*Device, error) {
 	if o.BlockSamples == 0 {
 		o.BlockSamples = defaultBlockSamples
 	}
+	ownName := false // no key asked for: the module's own name is looked up
 	if o.BiasTeeKey == "" {
 		o.BiasTeeKey = "biastee"
+		ownName = true
 	}
 	o.Args = strings.TrimPrefix(o.Args, "soapy:")
 	found := find(l, o.Args)
@@ -187,6 +190,9 @@ func openWith(l lib, o Options) (*Device, error) {
 	slices.Sort(d.rates)
 	d.fmin, d.fmax = l.freqRange(h)
 	d.gains = l.gainNames(h)
+	if ownName && l.readSetting(h, o.BiasTeeKey) == "" && l.readSetting(h, biasTeeHackRF) != "" {
+		o.BiasTeeKey, d.opts.BiasTeeKey = biasTeeHackRF, biasTeeHackRF
+	}
 	// A module that does not know the key answers "" (and ignores writes),
 	// so the switch is offered only when it reads back a value.
 	if l.readSetting(h, o.BiasTeeKey) != "" {
@@ -346,6 +352,9 @@ func (d *Device) SetPPM(ppm int) error {
 	return nil
 }
 
+// biasTeeHackRF is what the HackRF module calls its antenna feed.
+const biasTeeHackRF = "bias_tx"
+
 // SetBiasTee writes the module's bias-tee setting (Options.BiasTeeKey).
 func (d *Device) SetBiasTee(on bool) error {
 	d.mu.Lock()
@@ -373,6 +382,7 @@ func (d *Device) SetAntenna(name string) error {
 	if code := d.lib.setAntenna(d.h, name); code != 0 {
 		return d.codeErr("setAntenna "+name, code)
 	}
+	d.antenna = name
 	return nil
 }
 
