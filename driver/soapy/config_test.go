@@ -164,3 +164,36 @@ func TestBiasTeeUnderTheModulesOwnName(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBandwidthZeroFollowsTheRate(t *testing.T) {
+	m := newMock()
+	d, err := openWith(extMock{m}, Options{Rate: 4_000_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if d.Bandwidth() != 0 {
+		t.Error("a width that nobody set")
+	}
+	for _, step := range []struct {
+		do   func() error
+		want float64
+	}{
+		{func() error { return d.SetBandwidth(false, 2e6) }, 2e6},
+		{func() error { return d.SetSampleRate(8_000_000) }, 2e6}, // Chosen by hand: it stays.
+		{func() error { return d.SetBandwidth(false, 0) }, 8e6},
+		{func() error { return d.SetSampleRate(4_000_000) }, 4e6},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.Bandwidth(); got != step.want {
+			t.Errorf("%g Hz, want %g", got, step.want)
+		}
+	}
+	for _, l := range m.log() {
+		if l == "bw false 0" {
+			t.Error("the module was asked for no width at all")
+		}
+	}
+}

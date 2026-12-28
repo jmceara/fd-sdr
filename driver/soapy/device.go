@@ -46,27 +46,30 @@ type Device struct {
 	info driver.Info
 	pool *driver.Pool
 
-	mu      sync.Mutex
-	rates   []int
-	fmin    float64
-	fmax    float64
-	gains   []string
-	direct  bool   // direct sampling on: the tuner's range does not apply
-	hasBias bool   // the module answers readSetting(BiasTeeKey)
-	antenna string // the port last selected; "" until SetAntenna
-	rate    int
-	started bool
-	closed  bool
-	st      *stream
-	tx      txState
+	mu        sync.Mutex
+	rates     []int
+	fmin      float64
+	fmax      float64
+	gains     []string
+	direct    bool   // direct sampling on: the tuner's range does not apply
+	hasBias   bool   // the module answers readSetting(BiasTeeKey)
+	antenna   string // the port last selected; "" until SetAntenna
+	rate      int
+	width     float64 // of the receive filter as last set; 0 until then
+	widthAuto bool    // it follows the sample rate
+	started   bool
+	closed    bool
+	st        *stream
+	tx        txState
 
 	center atomic.Int64
 	gen    atomic.Uint64
 }
 
 var (
-	_ driver.Device        = (*Device)(nil)
-	_ driver.BiasTeeReader = (*Device)(nil)
+	_ driver.Device          = (*Device)(nil)
+	_ driver.BiasTeeReader   = (*Device)(nil)
+	_ driver.BandwidthReader = (*Device)(nil)
 )
 
 var errClosed = errors.New("soapy: device closed")
@@ -287,6 +290,16 @@ func (d *Device) SetSampleRate(rate int) error {
 		return d.codeErr("setSampleRate", code)
 	}
 	d.rate = rate
+	if e, err := d.extLib(); err == nil && (d.width > 0 || d.widthAuto) {
+		// Also the width chosen by hand: the library of the HackRF changes the filter with the rate.
+		hz := d.width
+		if d.widthAuto {
+			hz = d.autoWidth(e, false)
+		}
+		if e.setBandwidth(d.h, false, hz) == 0 {
+			d.width = hz
+		}
+	}
 	return nil
 }
 
@@ -435,17 +448,10 @@ func (d *Device) Start(ctx context.Context, sink driver.Sink) error {
 	if d.started {
 		return driver.ErrBusy
 	}
-	fmtName := "CS16"
-	if d.opts.Format == driver.FormatCF32 {
-		fmtName = "CF32"
-	}
-	st, msg := d.lib.setupStream(d.h, fmtName)
-	if st == 0 {
-		return fmt.Errorf("soapy: setupStream(%s): %s", fmtName, msg)
-	}
-	if code := d.lib.activate(d.h, st); code != 0 {
-		d.lib.closeStream(d.h, st)
-		return d.codeErr("activateStream", code)
+	fmtName := streamFormat(d.opts.Format)
+	st, err := d.openRx(fmtName)
+	if err != nil {
+		return err
 	}
 	s := &stream{d: d, sink: sink, pool: d.pool, rate: d.rate, format: d.opts.Format, handle: st,
 		rd: d.lib.newReader(d.h, st), done: make(chan struct{}), lastGen: d.gen.Load()}
@@ -454,6 +460,26 @@ func (d *Device) Start(ctx context.Context, sink driver.Sink) error {
 	d.st = s
 	go s.run(ctx)
 	return nil
+}
+
+func streamFormat(f driver.Format) string {
+	if f == driver.FormatCF32 {
+		return "CF32"
+	}
+	return "CS16"
+}
+
+// openRx sets up a receive stream and starts it.
+func (d *Device) openRx(format string) (uintptr, error) {
+	st, msg := d.lib.setupStream(d.h, format)
+	if st == 0 {
+		return 0, fmt.Errorf("soapy: setupStream(%s): %s", format, msg)
+	}
+	if code := d.lib.activate(d.h, st); code != 0 {
+		d.lib.closeStream(d.h, st)
+		return 0, d.codeErr("activateStream", code)
+	}
+	return st, nil
 }
 
 // Err reports why the stream ended on its own (driver.ErrLost), or nil.
@@ -511,8 +537,10 @@ func (d *Device) Close() error {
 	if st != nil {
 		st.cancel()
 		<-st.done
-		d.lib.deactivate(d.h, st.handle)
-		d.lib.closeStream(d.h, st.handle)
+		if st.handle != 0 { // 0: it did not start again after a transmission.
+			d.lib.deactivate(d.h, st.handle)
+			d.lib.closeStream(d.h, st.handle)
+		}
 	}
 	d.lib.unmake(d.h)
 	return nil
@@ -552,6 +580,9 @@ func (s *stream) run(ctx context.Context) {
 func (s *stream) step() bool {
 	s.reading.Lock()
 	defer s.reading.Unlock()
+	if s.handle == 0 {
+		return false
+	}
 	bps := s.format.BytesPerSample()
 	b := s.pool.Get()
 	n := s.rd.read(b.Samples, bps, readTimeoutUs)

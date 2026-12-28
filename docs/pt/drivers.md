@@ -36,6 +36,7 @@ O [fd-airband](https://github.com/jmceara/fd-airband) traz scripts que verificam
 
 ## Comportamentos que vale conhecer
 
+- **RTL-SDR no Windows:** use a biblioteca do [RTL-SDR Blog](https://github.com/rtlsdrblog/rtl-sdr-blog/releases) (testada a V1.4.1). A `rtlsdr.dll` v0.7.0-190 do librtlsdr, a que vem no PothosSDR 2021.07.25, derrubou o processo em `rtlsdr_close` depois de 9 de 10 leituras assíncronas de um RTL-SDR v3; a V1.4.1, em nenhuma de 12.
 - **RTL-SDR** lê com `read_async` por padrão: o `read_sync` mantém uma única transferência em andamento e perdeu amostras nos testes. Os blocos têm 32 ms, a menos que o host peça outro tamanho antes do `Start` (`driver.BlockSizer`): blocos maiores custam menos por segundo, menores perdem menos depois de uma ressintonia. O bias-tee fica desligado se não for pedido; algumas unidades o forçam pela EEPROM (`BiasTeeLocked`). Dongles iguais precisam de seriais diferentes (`rtl_eeprom -s`). O ganho manual pode vir antes do primeiro `SetCenter`: a biblioteca RTL-SDR Blog amostra direto sozinha enquanto a frequência guardada está abaixo da faixa do sintonizador (0 Hz logo depois de abrir) e reinicializa o sintonizador quando uma sintonia o traz de volta, o que joga o ganho para o AGC do próprio sintonizador; por isso o driver reaplica o ganho numa sintonia de abaixo de 30 MHz para acima e quando o *direct sampling* é desligado.
 - ***Direct sampling*** (`driver.DirectSampler`, RTL-SDR e rtl_tcp) alimenta o ADC sem o sintonizador: `DirectOff`, `DirectI` ou `DirectQ`, escolhido antes do ganho e do centro. `DirectSamplingFor` dá a escolha automática: a entrada Q abaixo de 24 MHz num R820T (RTL-SDR Blog V3), o sintonizador nos demais; o RTL-SDR Blog V4 tem um conversor na frente e nunca é trocado. Numa entrada do ADC não há ganho do sintonizador (nenhum é oferecido; o último volta a valer na volta). O ADC amostra a 28,8 MHz: acima de 14,4 MHz duas imagens se sobrepõem e quem as separa é a antena ou um filtro.
 - **Airspy** corrige a frequência por software (a libairspy não tem chamada de PPM). A alimentação da antena **continua ligada depois que o programa fecha**; a abertura sempre grava o estado configurado.
@@ -132,6 +133,10 @@ Um programa monta a tela só com o que o dispositivo informa, sem tabela própri
 | `Configurable.BandwidthRanges`, `AntennaPorts` | larguras de filtro, portas (também o ajuste `antenna`) |
 | `rx.Corrector.Setting` | a remoção de nível DC no caminho de recepção, para qualquer dispositivo |
 
+`SetBandwidth(false, 0)` é automático: o módulo escolhe quando a faixa dele começa em 0; senão, o driver usa a largura que
+`driver.FitBandwidth` dá para a taxa de amostras, de novo a cada taxa nova. Os módulos do HackRF e do LimeSDR não escolhem: com
+0, o primeiro usa o filtro mais estreito e o segundo mantém o último. `driver.BandwidthReader` diz a largura em uso.
+
 O que não dá para saber:
 
 | Dispositivo | Desconhecido |
@@ -140,4 +145,4 @@ O que não dá para saber:
 | `spyserver` | ganhos em dB: só o índice |
 | `sdrpp` | ganho, ppm e bias tee são do servidor e não são informados |
 | `soapy` | limite do ppm, banda e antena atuais antes de ajustar, ajustes que o módulo lista sem faixa nem opções |
-| `airspy`, `airspyhf` | ganhos atuais antes de ajustar: as bibliotecas não informam |
+| `airspy`, `airspyhf` | ganhos atuais antes de ajustar: as bibliotecas não informam. O HF+ guarda o ajuste de entrada de quem o usou antes, por isso é aberto com AGC ligado, sem atenuação e sem pré-amplificador |

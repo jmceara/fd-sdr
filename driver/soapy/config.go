@@ -192,7 +192,27 @@ func (d *Device) BandwidthRanges(tx bool) []driver.BandwidthRange {
 	return out
 }
 
-// SetBandwidth sets the analogue filter bandwidth in Hz.
+// autoWidth is what 0 means for one side. A module whose range begins at 0 chooses by itself; to the others 0 is
+// no width: SoapyHackRF took its narrowest filter, whatever the rate, and SoapyLMS7 kept the last one.
+func (d *Device) autoWidth(e extLib, tx bool) float64 {
+	var ranges []driver.BandwidthRange
+	for _, r := range e.bandwidthRanges(d.h, tx) {
+		if r[0] <= 0 {
+			return 0
+		}
+		ranges = append(ranges, driver.BandwidthRange{Min: r[0], Max: r[1], Step: r[2]})
+	}
+	return driver.FitBandwidth(ranges, float64(d.rate), float64(d.rate))
+}
+
+// Bandwidth implements driver.BandwidthReader: the receive filter that was set last, 0 before that.
+func (d *Device) Bandwidth() float64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.width
+}
+
+// SetBandwidth sets the analogue filter bandwidth in Hz; 0 = automatic, by the sample rate.
 func (d *Device) SetBandwidth(tx bool, hz float64) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -203,8 +223,15 @@ func (d *Device) SetBandwidth(tx bool, hz float64) error {
 	if err != nil {
 		return err
 	}
+	auto := hz <= 0
+	if auto {
+		hz = d.autoWidth(e, tx)
+	}
 	if code := e.setBandwidth(d.h, tx, hz); code != 0 {
 		return fmt.Errorf("soapy: setBandwidth(%s %s Hz) returned %d: %s", side(tx), strconv.FormatFloat(hz, 'f', 0, 64), code, d.lib.lastError())
+	}
+	if !tx {
+		d.width, d.widthAuto = hz, auto
 	}
 	return nil
 }

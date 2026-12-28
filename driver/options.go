@@ -40,6 +40,42 @@ type GainElement struct {
 // BandwidthRange is the analogue filter bandwidth a device accepts, in Hz.
 type BandwidthRange struct{ Min, Max, Step float64 }
 
+// BandwidthReader is implemented by devices that know the width of the receive filter in use, in Hz, also when it
+// was chosen automatically; 0 = unknown.
+type BandwidthReader interface{ Bandwidth() float64 }
+
+// FitBandwidth chooses, among the widths a device offers, the analogue filter for a band of wanted Hz around the
+// centre, sampled at rate: the narrowest that lets the band through, and never wider than the rate, because what
+// lies beyond it would fold back into the samples. When nothing that wide fits, the widest one inside the rate;
+// when even the narrowest filter is wider than the rate, that one. 0 without ranges.
+func FitBandwidth(ranges []BandwidthRange, wanted, rate float64) float64 {
+	wanted = min(wanted, rate)
+	enough, inside, least := 0.0, 0.0, 0.0
+	for _, r := range ranges {
+		if r.Max <= 0 {
+			continue
+		}
+		if least == 0 || r.Min < least {
+			least = r.Min
+		}
+		if r.Max >= wanted && r.Min <= rate {
+			if v := max(wanted, r.Min); enough == 0 || v < enough {
+				enough = v
+			}
+		}
+		if r.Min <= rate {
+			inside = max(inside, min(r.Max, rate))
+		}
+	}
+	switch {
+	case enough > 0:
+		return enough
+	case inside > 0:
+		return inside
+	}
+	return least
+}
+
 // Keys of the settings that mean the same on every driver that offers them. A module may list others.
 const (
 	SettingRTLAGC         = "rtl_agc"         // digital AGC of the RTL2832
@@ -94,6 +130,7 @@ type Configurable interface {
 	AntennaPorts(tx bool) []string
 	// BandwidthRanges lists the filter bandwidths of the receive or transmit side.
 	BandwidthRanges(tx bool) []BandwidthRange
-	// SetBandwidth sets the analogue filter bandwidth in Hz (0 = automatic where the module supports it).
+	// SetBandwidth sets the analogue filter bandwidth in Hz ; 0 = automatic: the module's own
+	// choice where it has one, otherwise the width that FitBandwidth gives for the sample rate.
 	SetBandwidth(tx bool, hz float64) error
 }

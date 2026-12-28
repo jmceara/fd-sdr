@@ -36,6 +36,7 @@ Order: the override you configure (file or folder), the application folders belo
 
 ## Behaviour worth knowing
 
+- **RTL-SDR on Windows:** use the library of [RTL-SDR Blog](https://github.com/rtlsdrblog/rtl-sdr-blog/releases) (V1.4.1 tested). `rtlsdr.dll` v0.7.0-190 of librtlsdr, the one in PothosSDR 2021.07.25, crashed the process in `rtlsdr_close` after 9 of 10 asynchronous streams of an RTL-SDR v3; V1.4.1 after none of 12.
 - **RTL-SDR** reads with `read_async` by default: `read_sync` keeps a single transfer in flight and lost samples in tests. Blocks last 32 ms unless the host asks otherwise before `Start` (`driver.BlockSizer`): longer blocks cost less per second, shorter ones lose less after a retune. The bias-tee is off unless requested; some units force it on through their EEPROM (`BiasTeeLocked`). Identical dongles need different serials (`rtl_eeprom -s`). A manual gain may be set before the first `SetCenter`: the RTL-SDR Blog library samples directly by itself while the stored frequency is below the tuner's range (0 Hz right after opening) and re-initialises the tuner when a tune brings it back, which drops the gain to the tuner's own AGC, so the driver applies the gain again on a tune from below 30 MHz to above it and when direct sampling is switched off.
 - **Direct sampling** (`driver.DirectSampler`, RTL-SDR and rtl_tcp) feeds the ADC without the tuner: `DirectOff`, `DirectI` or `DirectQ`, set before the gain and the centre. `DirectSamplingFor` gives the automatic choice: the Q input below 24 MHz on an R820T (RTL-SDR Blog V3), the tuner otherwise; an RTL-SDR Blog V4 has a converter in front and is never switched. On an ADC input there is no tuner gain (none is offered; the last one is applied again on the way back). The ADC samples at 28.8 MHz, so above 14.4 MHz two images overlap and the antenna or a filter has to separate them.
 - **Airspy** corrects frequency in software (libairspy has no PPM call). The RF bias **stays on after the program exits**; opening always writes the configured state.
@@ -132,6 +133,10 @@ A program can build its screen from what the device says, without a table of its
 | `Configurable.BandwidthRanges`, `AntennaPorts` | filter widths, ports (also the `antenna` setting) |
 | `rx.Corrector.Setting` | the DC removal of the receive path, for any device |
 
+`SetBandwidth(false, 0)` is automatic: the module chooses when its range begins at 0, and otherwise the driver takes the
+width that `driver.FitBandwidth` gives for the sample rate, again after each new rate. A HackRF or LimeSDR module does not
+choose: told 0, the first takes its narrowest filter and the second the last one. `driver.BandwidthReader` tells the width in use.
+
 What cannot be known:
 
 | Device | Unknown |
@@ -140,4 +145,4 @@ What cannot be known:
 | `spyserver` | gains in dB: only the index |
 | `sdrpp` | gain, ppm and bias tee belong to the server and are not reported |
 | `soapy` | ppm limit, current bandwidth and antenna until set, settings the module lists without a range or options |
-| `airspy`, `airspyhf` | current gains until set: the libraries do not report them |
+| `airspy`, `airspyhf` | current gains until set: the libraries do not report them. The HF+ keeps the front end of whoever had it before, so it is opened with AGC on, no attenuation and no preamplifier |

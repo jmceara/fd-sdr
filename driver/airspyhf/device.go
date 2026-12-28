@@ -193,7 +193,21 @@ func openWith(l lib, o Options) (*Device, error) {
 	if code := l.setAGCThreshold(h, o.AGCThresholdHigh); code != rcSuccess {
 		return fail(codeErr("airspyhf_set_hf_agc_threshold", code))
 	}
-	d.opts = o
+	// The unit keeps the front end of whoever had it before, and cannot be asked how it is: it is set, so that
+	// what the driver tells is true. AGC on, no attenuation and no preamplifier is how it powers up.
+	for _, c := range []struct {
+		call string
+		code int32
+	}{
+		{"airspyhf_set_hf_att", l.setATT(h, 0)},
+		{"airspyhf_set_hf_lna", l.setLNA(h, false)},
+		{"airspyhf_set_hf_agc", l.setAGC(h, true)},
+	} {
+		if c.code != rcSuccess {
+			return fail(codeErr(c.call, c.code))
+		}
+	}
+	d.agc, d.opts = true, o
 	return d, nil
 }
 

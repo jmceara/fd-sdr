@@ -199,6 +199,20 @@ func TestTxHalfDuplexTakesTurnsWithTheReceiver(t *testing.T) {
 	}
 }
 
+// A library that takes everything at once has sent nothing yet: the end waits for the time that the samples take.
+func TestTxWaitsForItsLastSample(t *testing.T) {
+	d := openTx(t, newMock())
+	_ = d.SetTxRate(100_000)
+	began := time.Now()
+	if err := d.StartTx(context.Background(), &txSrc{left: 100_000}); err != nil {
+		t.Fatal(err)
+	}
+	waitTx(t, d)
+	if took := time.Since(began); took < time.Second+txDrain {
+		t.Errorf("1 s of samples ended after %v", took)
+	}
+}
+
 func TestTxWriteErrorEndsWithErrLost(t *testing.T) {
 	m := newMock()
 	m.writeFail = errStream
@@ -280,5 +294,38 @@ func TestTxRefreshesTheReceiverOfALime(t *testing.T) {
 		if err := d.Err(); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// A radio that takes turns gets a new receive stream after each transmission, with the filter and the gains that the
+// receiver had: SoapyHackRF delivers rubbish from one that only stopped, and the transmitter shares its amplifier.
+func TestReceiverAfterATransmissionIsNew(t *testing.T) {
+	m := newMock()
+	d, err := openWith(extMock{m}, Options{Rate: 4_000_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.tx.fullDuplex = false
+	if err := errors.Join(d.SetSampleRate(4_000_000), d.SetBandwidth(false, 2.5e6), d.Start(context.Background(), releaseSink{}), d.SetTxRate(4e6), d.SetTxCenter(7_040_000)); err != nil {
+		t.Fatal(err)
+	}
+	m.reset()
+	if err := d.StartTx(context.Background(), endless{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.StopTx(); err != nil {
+		t.Fatal(err)
+	}
+	log, at := m.log(), -1
+	for _, want := range []string{"deactivate", "closestream", "txsetup", "closestream", "elem false", "bw false 2500000", "setup CS16", "activate"} {
+		next := slices.IndexFunc(log[at+1:], func(c string) bool { return strings.HasPrefix(c, want) })
+		if next < 0 {
+			t.Fatalf("no %q after call %d: %v", want, at, log)
+		}
+		at += next + 1
+	}
+	if err := d.Err(); err != nil {
+		t.Error(err)
 	}
 }

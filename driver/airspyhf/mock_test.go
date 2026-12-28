@@ -136,7 +136,7 @@ func TestOpen_RatesCapabilitiesAndNoBiasTee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := m.log(); got != "open ABCD,rate 768000,threshold true" {
+	if got := m.log(); got != "open ABCD,rate 768000,threshold true,att 0,lna false,agc true" {
 		t.Fatalf("calls %s", got)
 	}
 	c := d.Capabilities()

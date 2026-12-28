@@ -37,7 +37,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `eeprom` | renomeia um dongle (serial e, se quiser, fabricante e produto) com o `rtl_eeprom` externo: acha a ferramenta, confere se o dongle está livre, faz cópia do EEPROM, exige confirmação digitada, relê o que gravou e traz a interface HTTP pronta ([página](docs/pt/eeprom.md)) |
 | `channelizer` | banco de filtros overlap-save: muitos canais estreitos de uma captura larga |
-| `autogain` | ganho inteligente de receptores de 8 bits: move a tabela de ganhos conforme a saturação e o piso de ruído |
+| `autogain` | ganho inteligente: move a tabela de ganhos dos receptores de 8 bits conforme a saturação e o piso de ruído, ou acompanha o sinal mais forte de qualquer receptor e divide o ganho entre os estágios |
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
 | `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário, os ajustes de nível, o filtro de período de uma página de contadores, a moldura de uma página de configurações e a aparência da página (temas, layouts, densidade, seguidos de uma página hospedeira) ([contrato](docs/pt/plotkit.md)) |
 | `rx` | processamento no caminho de recepção de qualquer dispositivo: remoção do nível DC e balanço de I/Q ([página](docs/pt/drivers.md#nível-dc-e-balanço-de-iq-rx)) |

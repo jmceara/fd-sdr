@@ -201,15 +201,21 @@ func (d *Device) StartTx(ctx context.Context, src driver.TxSource) error {
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	d.tx.cancel, d.tx.done, d.tx.running = cancel, done, true
-	go d.txRun(cctx, src, w, st, done, resume)
+	go d.txRun(cctx, src, w, st, d.tx.rate, done, resume)
 	return nil
 }
 
-func (d *Device) txRun(ctx context.Context, src driver.TxSource, w writer, st uintptr, done chan struct{}, resume func()) {
+// airTime is how long samples take to go out.
+func airTime(samples uint64, rate int) time.Duration {
+	return time.Duration(float64(samples) / float64(rate) * float64(time.Second))
+}
+
+func (d *Device) txRun(ctx context.Context, src driver.TxSource, w writer, st uintptr, rate int, done chan struct{}, resume func()) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	buf := make([]complex64, txBlockSamples)
 	var runErr error
+	var began time.Time // of the first samples that the library took
 	ended := false
 loop:
 	for ctx.Err() == nil && !ended {
@@ -232,6 +238,9 @@ loop:
 			k := d.tx.write(w, buf[off:n], flags)
 			switch {
 			case k > 0:
+				if began.IsZero() {
+					began = time.Now()
+				}
 				d.tx.samples.Add(uint64(k))
 				off += int(k)
 			case k == errTimeout || k == 0:
@@ -245,11 +254,12 @@ loop:
 		}
 	}
 	if ended && runErr == nil && ctx.Err() == nil {
-		// The radio still holds the last samples in its FIFOs (hundreds of ms on a USB radio); deactivating now
-		// would cut the end of the message. A stop or a cancel skips the wait.
+		// The library and the radio still hold the last samples; deactivating now would cut the end of the
+		// message. How many depends on the library and on the rate (3 s on a LimeSDR Mini at 960 kS/s), but none
+		// goes out before its time. A stop or a cancel skips the wait.
 		select {
 		case <-ctx.Done():
-		case <-time.After(txDrain):
+		case <-time.After(time.Until(began.Add(airTime(d.tx.samples.Load(), rate))) + txDrain):
 		}
 	}
 	d.lib.deactivate(d.h, st)
@@ -274,11 +284,19 @@ func (d *Device) sharesWithRx() bool { return d.started && !d.tx.fullDuplex && !
 // pauseRx stops the receive stream of a radio that cannot do both at once, and gives what starts it again.
 // Such a radio has one tuner for both directions, so each one gets its frequency and rate when its turn comes.
 // Meanwhile the receiver gets no blocks; a gap in Seq tells it. Both are called with d.mu held.
+//
+// The receive stream is closed, and another one is set up afterwards, instead of only stopping. SoapyHackRF keeps a
+// buffer of which part was read, and starting again counts the buffers from zero: when that one was given back the
+// count went below zero, and from then on the same buffers were delivered over and over, hundreds of times too fast
+// (HackRF_Streaming.cpp of SoapyHackRF, activateStream and releaseReadBuffer).
 func (d *Device) pauseRx() (resume func(), err error) {
 	s := d.st
 	s.reading.Lock()
 	d.tx.paused = true
+	stages, _ := d.rxStages()
 	d.lib.deactivate(d.h, s.handle)
+	d.lib.closeStream(d.h, s.handle)
+	s.handle = 0
 	resume = func() {
 		defer s.reading.Unlock()
 		d.tx.paused = false
@@ -286,11 +304,23 @@ func (d *Device) pauseRx() (resume func(), err error) {
 		d.lib.txSetGain(d.h, 0)
 		d.lib.setSampleRate(d.h, float64(s.rate))
 		d.lib.setFrequency(d.h, float64(d.center.Load()))
-		if code := d.lib.activate(d.h, s.handle); code != 0 {
-			err := fmt.Errorf("%w: the receiver did not start again after a transmission: %v", driver.ErrLost, d.codeErr("activateStream", code))
+		// An amplifier and a filter that both directions use were left as the transmission needed them.
+		if e, err := d.extLib(); err == nil {
+			for name, db := range stages {
+				e.setGainElementDir(d.h, false, name, db)
+			}
+			if d.width > 0 {
+				e.setBandwidth(d.h, false, d.width)
+			}
+		}
+		st, err := d.openRx(streamFormat(s.format))
+		if err != nil {
+			err = fmt.Errorf("%w: the receiver did not start again after a transmission: %v", driver.ErrLost, err)
 			s.err.CompareAndSwap(nil, &err)
 			s.cancel()
+			return
 		}
+		s.handle, s.rd = st, d.lib.newReader(d.h, st)
 		s.seq++
 	}
 	for _, step := range []struct {
@@ -315,6 +345,19 @@ func (d *Device) pauseRx() (resume func(), err error) {
 		}
 	}
 	return resume, nil
+}
+
+// rxStages has the gain of each receive stage, with d.mu held.
+func (d *Device) rxStages() (map[string]float64, error) {
+	e, err := d.extLib()
+	if err != nil {
+		return nil, err
+	}
+	stages := map[string]float64{}
+	for _, name := range e.gainElementNames(d.h, false) {
+		stages[name] = e.gainElementValue(d.h, false, name)
+	}
+	return stages, nil
 }
 
 // refreshRx stops and starts the receive stream after a transmission. The library of the LimeSDR only empties

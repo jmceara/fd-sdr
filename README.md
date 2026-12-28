@@ -37,7 +37,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
 | `eeprom` | renames a dongle (serial, optionally manufacturer and product) with the external `rtl_eeprom`: tool discovery, free check, EEPROM backup, typed confirmation, read-back and a ready-made HTTP interface ([page](docs/en/eeprom.md)) |
 | `channelizer` | overlap-save filter bank: many narrow channels from one wide capture |
-| `autogain` | smart gain of 8-bit receivers: steps the gain table from the clipping and the noise floor |
+| `autogain` | smart gain: steps the gain table of 8-bit receivers from the clipping and the noise floor, or follows the strongest signal of any receiver and shares the gain among its stages |
 | `calib` | a receiver's frequency error measured on a carrier of known frequency, and its slow drift |
 | `plotkit` | the spectrum and waterfall of a web interface: scripts, styles, translations, the binary frame, the level settings, the period filter of a page of counters, the shell of a settings page and the look of the page (themes, layouts, density, followed from a host page) ([contract](docs/en/plotkit.md)) |
 | `rx` | processing on the receive path of any device: DC offset removal and I/Q balance ([page](docs/en/drivers.md#dc-offset-and-iq-balance-rx)) |
