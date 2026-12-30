@@ -32,7 +32,7 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `driver/remote`, `driver/remote/registry` | one address opens any remote receiver (`rtl_tcp://`, `spyserver://`, `soapy://remote=`, `sdrpp://`, `kiwisdr://`): parsing, credential masking, a connection test that measures the link, and a slow-network judge |
 | `driver/iqfile` | IQ file replay and recording, with a JSON sidecar |
 | `driver/txguard` | safety policy of a transmitter: allowed bands, ceilings of gain and amplitude, time limits |
-| `txkit`, `cwrx` | samples to transmit (carrier, tone, Morse, tone sequences) and a Morse receiver |
+| `txkit`, `cwrx` | samples to transmit (carrier, tone, Morse, tone sequences, audio in USB, LSB, AM or FM) and a Morse receiver |
 | `driver/fake` | synthetic source for tests |
 | `device` | discovery, exclusive claims, duplicate serials, reconnection, events |
 | `eeprom` | renames a dongle (serial, optionally manufacturer and product) with the external `rtl_eeprom`: tool discovery, free check, EEPROM backup, typed confirmation, read-back and a ready-made HTTP interface ([page](docs/en/eeprom.md)) |
@@ -41,7 +41,8 @@ automatic reconnection, and the DSP building blocks of a multichannel receiver. 
 | `calib` | a receiver's frequency error measured on a carrier of known frequency, and its slow drift |
 | `plotkit` | the spectrum and waterfall of a web interface: scripts, styles, translations, the binary frame, the level settings, the period filter of a page of counters, the shell of a settings page and the look of the page (themes, layouts, density, followed from a host page) ([contract](docs/en/plotkit.md)) |
 | `rx` | processing on the receive path of any device: DC offset removal and I/Q balance ([page](docs/en/drivers.md#dc-offset-and-iq-balance-rx)) |
-| `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filters, resamplers, AGC, a `complex64` FFT, spectrum frames, SSE2/AVX2/NEON kernels |
+| `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filters, resamplers, AGC, AM and FM detectors, a `complex64` FFT and a double-precision one for sizes with factors 2, 3 and 5, spectrum frames, SSE2/AVX2/NEON kernels |
+| `dsp/voice` | cleans demodulated voice: notch, automatic notch, noise reduction |
 
 ## Quick look
 

@@ -255,17 +255,18 @@ func NewTones(c TonesConfig) (*Tones, error) {
 	}
 	nsym := len(c.Symbols)
 	total := int(math.Round(sps * float64(nsym)))
-	// Frequency per sample: the step sequence, optionally smoothed with a Gaussian kernel.
-	freq := make([]float64, total)
-	for i := range freq {
-		k := int(float64(i) / sps)
-		if k >= nsym {
-			k = nsym - 1
-		}
-		freq[i] = c.BaseHz + float64(c.Symbols[k])*c.SpacingHz
-	}
+	// Frequency per sample: the step sequence, optionally smoothed with the Gaussian filter.
+	var freq []float64
 	if c.BT > 0 {
-		freq = gaussSmooth(freq, sps, c.BT)
+		freq = gaussianSteps(c.Symbols, total, sps, c.BT)
+	} else {
+		freq = make([]float64, total)
+		for i := range freq {
+			freq[i] = float64(c.Symbols[min(int(float64(i)/sps), nsym-1)])
+		}
+	}
+	for i, tone := range freq {
+		freq[i] = c.BaseHz + tone*c.SpacingHz
 	}
 	lead := int(c.LeadIn.Seconds() * float64(c.Rate))
 	tail := int(c.LeadOut.Seconds() * float64(c.Rate))
@@ -286,38 +287,31 @@ func NewTones(c TonesConfig) (*Tones, error) {
 	return &Tones{buf: out}, nil
 }
 
-// gaussSmooth convolves x with the Gaussian pulse of a given BT (symbol period = sps samples), keeping the
-// level at both ends by repeating the first and last values.
-func gaussSmooth(x []float64, sps, bt float64) []float64 {
-	// Gaussian with -3 dB bandwidth BT/T: sigma = sqrt(ln2)/(2π·BT) · T.
-	sigma := math.Sqrt(math.Ln2) / (twoPi * bt) * sps
-	half := int(math.Ceil(3 * sigma))
-	if half < 1 {
-		return x
-	}
-	k := make([]float64, 2*half+1)
-	var sum float64
-	for i := range k {
-		d := float64(i - half)
-		k[i] = math.Exp(-d * d / (2 * sigma * sigma))
-		sum += k[i]
-	}
-	for i := range k {
-		k[i] /= sum
-	}
-	out := make([]float64, len(x))
-	for i := range x {
-		var s float64
-		for j := range k {
-			idx := i + j - half
-			if idx < 0 {
-				idx = 0
-			} else if idx >= len(x) {
-				idx = len(x) - 1
-			}
-			s += k[j] * x[idx]
+// GaussianPulse is the shape of one frequency step after a Gaussian filter of bandwidth-time product bt: the part of the
+// step present t symbols away from the middle of its symbol. The pulses of a run of equal symbols add up to 1.
+// S. Franke, B. Somerville, J. Taylor, "The FT4 and FT8 Communication Protocols", QEX July/August 2020, equation 3.
+func GaussianPulse(t, bt float64) float64 {
+	k := math.Pi * math.Sqrt(2/math.Ln2) * bt
+	return (math.Erf(k*(t+0.5)) - math.Erf(k*(t-0.5))) / 2
+}
+
+// gaussianSteps is the frequency of each of total samples, in tones above tone 0, with sps samples in a symbol. The first
+// and the last symbol go on beyond the ends, so that no step is seen there.
+func gaussianSteps(symbols []int, total int, sps, bt float64) []float64 {
+	// Symbols on each side whose pulse still reaches the middle one: half a symbol of its own and three deviations of the
+	// filter, sqrt(ln2)/(2π·BT) of a symbol each.
+	reach := int(math.Ceil(0.5 + 3*math.Sqrt(math.Ln2)/(twoPi*bt)))
+	out := make([]float64, total)
+	for i := range out {
+		at := (float64(i) + 0.5) / sps
+		middle := int(at)
+		var sum, whole float64
+		for k := middle - reach; k <= middle+reach; k++ {
+			p := GaussianPulse(at-float64(k)-0.5, bt)
+			sum += p * float64(symbols[min(max(k, 0), len(symbols)-1)])
+			whole += p
 		}
-		out[i] = s
+		out[i] = sum / whole
 	}
 	return out
 }

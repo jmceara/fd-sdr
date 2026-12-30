@@ -32,7 +32,7 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `driver/remote`, `driver/remote/registry` | um endereço abre qualquer receptor remoto (`rtl_tcp://`, `spyserver://`, `soapy://remote=`, `sdrpp://`, `kiwisdr://`): leitura do endereço, mascaramento de credenciais, teste de conexão que mede o enlace e avaliação de rede lenta |
 | `driver/iqfile` | reprodução e gravação de arquivos IQ, com um JSON ao lado |
 | `driver/txguard` | política de segurança de um transmissor: faixas permitidas, tetos de ganho e de amplitude, limites de tempo |
-| `txkit`, `cwrx` | amostras para transmitir (portadora, tom, Morse, sequências de tons) e um receptor de Morse |
+| `txkit`, `cwrx` | amostras para transmitir (portadora, tom, Morse, sequências de tons, áudio em USB, LSB, AM ou FM) e um receptor de Morse |
 | `driver/fake` | fonte sintética para testes |
 | `device` | descoberta, reserva exclusiva, seriais repetidos, reconexão, eventos |
 | `eeprom` | renomeia um dongle (serial e, se quiser, fabricante e produto) com o `rtl_eeprom` externo: acha a ferramenta, confere se o dongle está livre, faz cópia do EEPROM, exige confirmação digitada, relê o que gravou e traz a interface HTTP pronta ([página](docs/pt/eeprom.md)) |
@@ -41,7 +41,8 @@ base do [fd-airband](https://github.com/jmceara/fd-airband) e do [fd-datalink](h
 | `calib` | erro de frequência do receptor medido numa portadora de frequência conhecida, e sua deriva lenta |
 | `plotkit` | o espectro e a cascata de uma interface web: scripts, estilos, traduções, o quadro binário, os ajustes de nível, o filtro de período de uma página de contadores, a moldura de uma página de configurações e a aparência da página (temas, layouts, densidade, seguidos de uma página hospedeira) ([contrato](docs/pt/plotkit.md)) |
 | `rx` | processamento no caminho de recepção de qualquer dispositivo: remoção do nível DC e balanço de I/Q ([página](docs/pt/drivers.md#nível-dc-e-balanço-de-iq-rx)) |
-| `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, FFT `complex64`, quadros de espectro, kernels SSE2/AVX2/NEON |
+| `dsp`, `dsp/fft`, `dsp/spectrum`, `dsp/simd` | filtros, reamostradores, AGC, detectores de AM e FM, FFT `complex64` e outra em precisão dupla para tamanhos com fatores 2, 3 e 5, quadros de espectro, kernels SSE2/AVX2/NEON |
+| `dsp/voice` | limpa a voz demodulada: notch, notch automático, redução de ruído |
 
 ## Primeiros comandos
 

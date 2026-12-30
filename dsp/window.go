@@ -69,3 +69,21 @@ func (w Window) Coefficients(n int) []float32 {
 	}
 	return out
 }
+
+// Midpoint returns the window evaluated in the middle of each of n samples, at
+// (n+1/2)/N: symmetric and without zeros at the ends, which is what the taps of
+// a filter and the shape of a symbol need. An analysis FFT wants Coefficients.
+func (w Window) Midpoint(n int) []float64 {
+	out := make([]float64, n)
+	for i := range out {
+		out[i] = w.at((float64(i) + 0.5) / float64(n))
+	}
+	return out
+}
+
+// at evaluates the window at a position from 0 to 1.
+func (w Window) at(position float64) float64 {
+	t := w.terms()
+	x := 2 * math.Pi * position
+	return t[0] - t[1]*math.Cos(x) + t[2]*math.Cos(2*x) - t[3]*math.Cos(3*x)
+}

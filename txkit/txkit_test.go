@@ -234,3 +234,45 @@ func TestNextSlot(t *testing.T) {
 		t.Error("a slot in the past")
 	}
 }
+
+// The pulse is a step of one symbol through a Gaussian filter: the convolution of the two, done here by summing.
+func TestGaussianPulse(t *testing.T) {
+	for _, bt := range []float64{0.3, 0.5, 1, 2} {
+		sigma := math.Sqrt(math.Ln2) / (twoPi * bt)
+		for _, at := range []float64{0, 0.2, 0.5, -0.5, 0.8, 1.4} {
+			const steps = 20000
+			want := 0.0
+			for i := range steps {
+				d := at - 0.5 + (float64(i)+0.5)/steps
+				want += math.Exp(-d*d/(2*sigma*sigma)) / (sigma * math.Sqrt(twoPi)) / steps
+			}
+			if got := GaussianPulse(at, bt); math.Abs(got-want) > 1e-6 {
+				t.Errorf("BT %v at %v: %v, want %v", bt, at, got, want)
+			}
+		}
+		sum := 0.0
+		for k := -6; k <= 6; k++ {
+			sum += GaussianPulse(0.3+float64(k), bt)
+		}
+		if math.Abs(sum-1) > 1e-9 {
+			t.Errorf("BT %v: the pulses add up to %v", bt, sum)
+		}
+	}
+}
+
+func TestGaussianStepsReachEveryTone(t *testing.T) {
+	sps := 100.5 // not a whole number of samples
+	symbols := []int{3, 3, 3, 0, 0, 0}
+	f := gaussianSteps(symbols, int(sps*6), sps, 1)
+	if math.Abs(f[0]-3) > 1e-9 || math.Abs(f[len(f)-1]) > 1e-9 {
+		t.Errorf("ends at %v and %v", f[0], f[len(f)-1])
+	}
+	if middle := f[int(3*sps)]; math.Abs(middle-1.5) > 0.05 {
+		t.Errorf("half way at %v", middle)
+	}
+	for i := 1; i < len(f); i++ {
+		if f[i] > f[i-1]+1e-12 {
+			t.Fatalf("the frequency goes back up at %d", i)
+		}
+	}
+}

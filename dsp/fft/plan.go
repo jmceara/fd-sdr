@@ -2,7 +2,8 @@
 // autosort, radix-4 stages with one radix-2 stage when log2(N) is odd,
 // precomputed twiddles shared through a process-wide cache, and a real-input
 // transform built on the complex one. Complex128 libraries (gonum) double the
-// memory traffic; this one stays in complex64 end to end.
+// memory traffic; this one stays in complex64 end to end. Double is the other
+// one, in complex128 and for sizes that are not a power of two.
 //
 // Where the split layout passes have vector kernels (arm64, simd.SplitNative)
 // sizes 16 to 16384 take another plan (split.go): radix-8 passes and a layout
@@ -24,6 +25,9 @@ import (
 
 // ErrSize is returned for a size that is not a power of two ≥ 1.
 var ErrSize = errors.New("fft: size must be a power of two")
+
+// ErrDoubleSize is returned by NewDouble for a size with other prime factors.
+var ErrDoubleSize = errors.New("fft: size must have no prime factors other than 2, 3 and 5")
 
 // stage is one Stockham pass: n is the length of the sub-transforms it splits,
 // s the stride (number of interleaved sub-transforms), radix 4 or 2.

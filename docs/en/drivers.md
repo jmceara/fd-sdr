@@ -78,7 +78,7 @@ HackRF, PlutoSDR and LimeSDR (stream `CF32`, half duplex on the HackRF: a runnin
 transmission and goes on by itself, with a gap in `Block.Seq`; what is set for the transmitter meanwhile takes effect at `StartTx`;
 stopping resets the gain to 0). On a LimeSDR the receiver stops for an instant after each transmission, because its library
 otherwise leaves the next one in the queue. A HackRF with a PortaPack must be in HackRF mode. A receive-only module is detected by its number of transmit channels. `txkit` builds the samples (carrier, tone,
-Morse with a smooth envelope, Gaussian continuous-phase tone sequences for FT8/FT4-style modes, UTC slot timing; it encodes no
+Morse with a smooth envelope, Gaussian continuous-phase tone sequences for FT8/FT4-style modes, audio in USB, LSB, AM or FM, UTC slot timing; it encodes no
 messages) and `cmd/txprobe` tries it: dry run by default, `-enable` needs `-band`, `-freq` and `-gain`. Transmit range of the
 radios: LimeSDR Mini from 10 MHz, PlutoSDR from 70 MHz (325 MHz on stock firmware), HackRF from 1 MHz.
 
